@@ -1,0 +1,196 @@
+# -*- coding: utf-8 -*-
+"""
+consola.py  -  Primitivas de pantalla de SEGURIDAD DOCUMENTOS
+============================================================
+Todo lo que tiene que ver con COMO se ve el programa: colores,
+preguntas, barras de progreso, titulos. Ninguna logica de copia
+vive aca.
+
+Los colores se activan solo si la consola de verdad los entiende.
+En Windows 7 y 8, o cuando la salida se manda a un archivo, quedan
+desactivados y el texto sale limpio en vez de llenarse de basura
+como  [96m .
+
+Copyright (C) 2026  poncho_ajmv
+Publicado bajo GNU General Public License v2.0 (ver LICENSE).
+"""
+
+import os
+import sys
+from typing import Optional, Sequence
+
+ANCHO = 72
+
+LOGO = r"""
+  _____ ______ _____ _    _ _____  _____ _____          _____
+ / ____|  ____/ ____| |  | |  __ \|_   _|  __ \   /\   |  __ \
+| (___ | |__ | |  __| |  | | |__) | | | | |  | | /  \  | |  | |
+ \___ \|  __|| | |_ | |  | |  _  /  | | | |  | |/ /\ \ | |  | |
+ ____) | |___| |__| | |__| | | \ \ _| |_| |__| / ____ \| |__| |
+|_____/|______\_____|\____/|_|  \_\_____|_____/_/    \_\_____/
+"""
+
+
+# ------------------------------------------------------------------
+#  Deteccion de color
+# ------------------------------------------------------------------
+
+def _consola_soporta_color() -> bool:
+    """True solo si la terminal entiende de verdad los codigos ANSI.
+
+    Antes esto se resolvia con os.system(""), que funciona en Windows 10
+    pero no en Windows 7 ni 8, y ademas ensucia la salida cuando se
+    redirige a un archivo.
+    """
+    if os.environ.get("NO_COLOR"):
+        return False
+    try:
+        if not sys.stdout.isatty():
+            return False
+    except Exception:
+        return False
+
+    if os.name == "nt":
+        try:
+            import ctypes
+            kernel32 = ctypes.windll.kernel32
+            handle = kernel32.GetStdHandle(-11)          # STD_OUTPUT_HANDLE
+            modo = ctypes.c_uint32()
+            if not kernel32.GetConsoleMode(handle, ctypes.byref(modo)):
+                return False
+            ENABLE_VIRTUAL_TERMINAL_PROCESSING = 0x0004
+            return bool(kernel32.SetConsoleMode(
+                handle, modo.value | ENABLE_VIRTUAL_TERMINAL_PROCESSING))
+        except Exception:
+            return False
+
+    return os.environ.get("TERM", "") not in ("", "dumb")
+
+
+HAY_COLOR = _consola_soporta_color()
+
+
+class C:
+    """Codigos de color. Si la consola no los soporta, quedan vacios."""
+    if HAY_COLOR:
+        R = "\033[0m"
+        B = "\033[1m"
+        CYAN = "\033[96m"
+        VERDE = "\033[92m"
+        AMAR = "\033[93m"
+        ROJO = "\033[91m"
+        GRIS = "\033[90m"
+        AZUL = "\033[94m"
+    else:
+        R = B = CYAN = VERDE = AMAR = ROJO = GRIS = AZUL = ""
+
+
+# ------------------------------------------------------------------
+#  Dibujo
+# ------------------------------------------------------------------
+
+def limpiar() -> None:
+    os.system("cls" if os.name == "nt" else "clear")
+
+
+def linea(car: str = "=") -> None:
+    print(C.CYAN + car * ANCHO + C.R)
+
+
+def centrar(texto: str, color: str = "") -> None:
+    print(color + texto.center(ANCHO) + C.R)
+
+
+def banner() -> None:
+    limpiar()
+    linea("=")
+    print(C.CYAN + C.B + LOGO + C.R)
+    centrar("D O C U M E N T O S", C.CYAN + C.B)
+    print()
+    centrar("Copia de seguridad portatil  ·  por poncho_ajmv", C.GRIS)
+    linea("=")
+    centrar("MODO SOLO COPIA: nunca borra ni mueve tus archivos", C.VERDE)
+    linea("-")
+    print()
+
+
+def titulo(texto: str) -> None:
+    print()
+    print(C.B + C.AMAR + "  " + texto + C.R)
+    print(C.GRIS + "  " + "-" * (len(texto) + 2) + C.R)
+
+
+def gris(texto: str) -> None:
+    print(C.GRIS + "  " + texto + C.R)
+
+
+def aviso(texto: str) -> None:
+    print(C.AMAR + "  " + texto + C.R)
+
+
+def error(texto: str) -> None:
+    print(C.ROJO + "  " + texto + C.R)
+
+
+def exito(texto: str) -> None:
+    print(C.VERDE + "  " + texto + C.R)
+
+
+def barra(actual: int, total: int, ancho: int = 38) -> str:
+    if total <= 0:
+        return " " * ancho
+    p = min(1.0, float(actual) / total)
+    lleno = int(ancho * p)
+    return "[" + C.VERDE + "#" * lleno + C.GRIS + "." * (ancho - lleno) + C.R \
+           + "] %5.1f%%" % (p * 100)
+
+
+# ------------------------------------------------------------------
+#  Preguntas
+# ------------------------------------------------------------------
+
+def pausa(msg: str = "Presiona ENTER para continuar...") -> None:
+    try:
+        input("\n  " + C.GRIS + msg + C.R)
+    except (EOFError, KeyboardInterrupt):
+        pass
+
+
+def preguntar(msg: str,
+              opciones: Optional[Sequence[str]] = None,
+              defecto: Optional[str] = None) -> Optional[str]:
+    """Pregunta hasta obtener una respuesta valida.
+
+    Devuelve None si el usuario corta con Ctrl+C o cierra la entrada.
+    """
+    while True:
+        try:
+            r = input("\n  " + C.B + msg + C.R + " ").strip()
+        except (EOFError, KeyboardInterrupt):
+            print()
+            return None
+        if not r and defecto is not None:
+            return defecto
+        if opciones is None or r in opciones:
+            return r
+        error("Opcion no valida. Escribe una de: %s" % ", ".join(opciones))
+
+
+def si_no(msg: str, defecto: str = "s") -> bool:
+    r = preguntar(msg + C.GRIS + " [s/n]" + C.R, None, defecto)
+    return bool(r) and r.lower().startswith("s")
+
+
+def pedir_ruta(msg: str) -> Optional[str]:
+    """Pide una carpeta y la valida. Acepta rutas arrastradas, que
+    llegan entre comillas y a veces con espacios al final."""
+    r = preguntar(msg)
+    if not r:
+        return None
+    r = r.strip().strip('"').strip("'").rstrip()
+    if not os.path.isdir(r):
+        print()
+        error("Esa carpeta no existe o no se puede abrir.")
+        pausa()
+        return None
+    return r

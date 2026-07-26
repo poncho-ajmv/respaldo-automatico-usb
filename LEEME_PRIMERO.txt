@@ -1,0 +1,221 @@
+================================================================
+              S E G U R I D A D   D O C U M E N T O S
+                        por poncho_ajmv
+================================================================
+
+Busca en la computadora y hace una COPIA en una carpeta
+llamada SEGURIDAD, donde vos elijas.
+
+QUE BUSCA (75 tipos de archivo):
+
+  Fotos          jpg jpeg png gif bmp tif heic webp raw psd svg...
+  Videos         mp4 avi mov wmv mkv mpg m4v 3gp webm vob...
+  Documentos     doc docx docm dot dotx pdf txt rtf odt...
+  Presentaciones ppt pptx pptm pps ppsx pot potx odp key
+  Excel          xls xlsx xlsm xlsb xlt xltx csv ods numbers
+  Audio          mp3 wav m4a wma aac ogg flac
+  Comprimidos    zip rar 7z
+
+    ****  NUNCA BORRA NI MUEVE NADA.  ****
+    Solo lee los originales y escribe copias nuevas.
+    Es imposible perder un archivo con este programa.
+
+
+----------------------------------------------------------------
+  COMO SE USA  (Windows)
+----------------------------------------------------------------
+
+  1) Doble clic en:   COMENZAR_WINDOWS.bat
+
+  2) Te va a preguntar si queres copiar los archivos de TODOS
+     los usuarios de la computadora o solo los tuyos.
+
+       - Si elegis TODOS, Windows va a pedir permiso de
+         administrador. Presiona SI.
+       - Si no tenes esa clave, elegi la opcion 2 y segui
+         igual: se copian solo tus archivos.
+
+  3) Elegi la opcion 1 del menu y segui las indicaciones.
+
+  NO HACE FALTA INSTALAR NADA. Python ya viene incluido dentro
+  de la carpeta sistema\python y corre desde la misma USB.
+
+  Si Windows muestra un aviso azul de "Windows protegio tu PC":
+  clic en "Mas informacion" y despues en "Ejecutar de todas
+  formas". Sale porque el archivo viene de una USB.
+
+  EN MAC    -> doble clic en COMENZAR_MAC.command
+               (si no abre: clic derecho > Abrir > Abrir)
+  EN LINUX  -> ./COMENZAR_LINUX.sh
+  Mac y Linux ya traen Python de fabrica.
+
+
+----------------------------------------------------------------
+  IMPORTANTE SI USAS MAC
+----------------------------------------------------------------
+
+  macOS protege el Escritorio, Documentos y Descargas. Si no le
+  das permiso a la Terminal, el programa las va a ver VACIAS y
+  la copia va a salir incompleta.
+
+  Para darle permiso:
+
+     1. Abri  Ajustes del Sistema
+     2. Entra en  Privacidad y seguridad
+     3. Abajo de todo:  Acceso total al disco
+     4. Activa  Terminal
+     5. Cerra la Terminal y volve a abrir el programa
+
+  De todas formas, al terminar el programa te dice exactamente
+  que carpetas no pudo leer. Nunca se saltea nada en silencio.
+
+
+----------------------------------------------------------------
+  DONDE QUEDA TODO
+----------------------------------------------------------------
+
+  El programa te pregunta primero:
+
+        [1]  En esta USB
+        [2]  En esta computadora  ->  Escritorio
+                                      Descargas
+                                      otro disco
+                                      escribir la ruta
+
+  Y arma esta carpeta en el lugar que elijas:
+
+  ...\SEGURIDAD\Respaldo_26-07-2026_14h30\
+        |
+        +-- Fotos\                 <- TODAS las fotos juntas
+        +-- Videos\                <- TODOS los videos juntos
+        +-- Documentos\            <- Word y PDF
+        +-- Presentaciones\
+        +-- Hojas_de_calculo\
+        +-- Audio\
+        +-- Comprimidos\           <- zip, rar, 7z
+        +-- REPORTE.txt            <- detalle de todo lo copiado
+
+  Los archivos sueltos van todos juntos adentro de cada tipo.
+
+  PERO si una carpeta tiene 10 archivos o mas del mismo tipo
+  (un viaje, una boda, un proyecto), se copia ENTERA con su
+  nombre, porque seguro es un album y no conviene desarmarlo:
+
+        Fotos\Vacaciones Cancun 2019\   (24 fotos)
+        Fotos\Boda de Marta\            (15 fotos)
+        Fotos\perfil.jpg                (sueltas)
+
+  NUNCA SE DESCARTA NADA POR ESTAR REPETIDO.
+
+  Si aparecen varios archivos con el mismo nombre, se guardan
+  TODOS, numerados, sin importar si son iguales o distintos:
+
+        navidad.jpg
+        navidad_2.jpg
+        navidad_3.jpg
+        navidad_4.jpg   ... y asi sin limite
+
+  Es a proposito. Preferimos que sobre una copia repetida a que
+  falte una foto de la familia. Despues, con calma, se pueden
+  borrar a mano las que sobren mirandolas una por una.
+
+  Si preferis que conserve las carpetas originales de la PC,
+  el programa te lo pregunta y podes elegir esa forma.
+
+  Si preferis guardarlo en la USB o en otro disco, tambien
+  te lo pregunta.
+
+
+----------------------------------------------------------------
+  LAS OPCIONES DEL MENU
+----------------------------------------------------------------
+
+  [1] COPIAR TODO          <-- LA NORMAL, EMPEZA POR ACA
+      Revisa TODOS los discos de la computadora. Nada se
+      queda afuera. Solo te pregunta donde guardar la copia
+      y confirmas. Tarda bastante en una PC lenta: conviene
+      dejarlo corriendo de noche.
+
+  [2] Copia rapida
+      Antes de arrancar te muestra en pantalla la lista de
+      carpetas importantes que encontro, de cada usuario:
+      Escritorio, Documentos, Descargas, Imagenes, Videos,
+      Musica, OneDrive, Dropbox y Google Drive.
+
+      Reconoce los nombres en varios idiomas, asi que da
+      igual si la maquina dice "Escritorio" o "Desktop",
+      "Mis Documentos" o "Documents".
+
+      Tarda pocos minutos, pero lo que este guardado FUERA
+      de esas carpetas no se copia.
+
+  [3] Elegir yo la carpeta
+
+  [4] Solo revisar
+      Cuenta y pesa todo SIN copiar. Uselo si queres saber
+      cuanto espacio hace falta antes de arrancar.
+
+  [5] Continuar o verificar una copia anterior
+      Si se corto a la mitad, sigue desde donde quedo.
+      Tambien comprueba que todo se haya copiado bien.
+
+  [6] Ayuda
+
+
+----------------------------------------------------------------
+  SI NO HAY ESPACIO SUFICIENTE
+----------------------------------------------------------------
+
+  El programa mide cuanto pesa todo ANTES de copiar y lo
+  compara con el espacio libre del destino. Si no entra, se
+  detiene y te ofrece tres caminos:
+
+     - Elegir que tipos copiar (por ejemplo, solo las fotos).
+     - Copiar igual hasta donde entre. Al llenarse corta solo,
+       sin romper nada, y podes continuar en otro disco con la
+       opcion [5].
+     - Cancelar y elegir otro destino.
+
+
+----------------------------------------------------------------
+  SI SE CORTA LA COPIA
+----------------------------------------------------------------
+
+  No pasa nada. El avance se va guardando a medida que copia.
+  Volves a abrir el programa, opcion [5], y continua donde
+  quedo.
+
+  Si el corte pasa justo en la mitad de un archivo, ese archivo
+  a medias NO queda mezclado con los buenos: se guarda con
+  terminacion .enproceso y se borra solo en la proxima vuelta,
+  volviendo a copiarse entero.
+
+  Lo unico importante: NO saques la USB mientras copia.
+
+
+----------------------------------------------------------------
+  DATOS TECNICOS
+----------------------------------------------------------------
+
+  Python portable incluido : 3.11 (64 bits, Windows)
+
+  Se ignoran:
+     - Windows, Archivos de programa, temporales y caches.
+     - Fotos y videos de menos de 20 KB (iconos y miniaturas).
+     - Archivos vacios.
+
+  Los documentos se copian aunque pesen muy poco: un Word
+  recien creado ocupa 12 KB y un csv con datos importantes
+  puede ocupar 300 bytes.
+
+  No necesita internet.
+  No instala nada en la computadora.
+  No modifica el registro de Windows.
+
+  Si la PC es de 32 bits (raro en Windows 10), el Python
+  incluido no va a funcionar. En ese caso instala Python
+  desde python.org marcando "Add Python to PATH".
+
+  Programa libre bajo licencia GPL v2. Ver el archivo LICENSE.
+
+================================================================

@@ -1,0 +1,28 @@
+# ------------------------------------------------------------
+#  Lo que produce el programa. Son los archivos del usuario:
+#  jamas deberian terminar en un repositorio publico.
+# ------------------------------------------------------------
+SEGURIDAD/
+RESPALDOS/
+REPORTE.txt
+_indice_copia.db
+_indice_copia.db-wal
+_indice_copia.db-shm
+
+# ------------------------------------------------------------
+#  Rastros que deja al ejecutarse
+# ------------------------------------------------------------
+sistema/_perfil.txt
+sistema/_revision_temporal/
+**/__pycache__/
+*.py[cod]
+
+# ------------------------------------------------------------
+#  Basura de los sistemas operativos
+# ------------------------------------------------------------
+.DS_Store
+._*
+.Spotlight-V100
+.Trashes
+Thumbs.db
+desktop.ini

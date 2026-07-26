@@ -1,0 +1,19 @@
+# Normalizacion de fin de linea.
+#
+# Esto no es cosmetico: cmd.exe lee los .bat por posicion de byte y con
+# saltos de linea de Unix los "goto" fallan de forma erratica. El .bat
+# TIENE que viajar con CRLF si o si.
+
+* text=auto eol=lf
+
+*.bat       text eol=crlf
+*.txt       text eol=crlf
+
+*.py        text eol=lf
+*.sh        text eol=lf
+*.command   text eol=lf
+*.md        text eol=lf
+
+# El Python embebido viaja tal cual y no es codigo de este proyecto:
+# que git no lo toque y que GitHub no lo cuente en las estadisticas.
+sistema/python/** binary linguist-vendored
