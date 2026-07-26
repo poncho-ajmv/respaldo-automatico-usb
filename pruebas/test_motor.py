@@ -909,6 +909,89 @@ class TestCarpetasPersonales(BasePrueba):
             self._perfil("Recetas"), "Escritorio"))
 
 
+class TestCambiarDeDestino(BasePrueba):
+    """Cuando no entra en un disco, se puede elegir otro sin tener que
+    volver a revisar la computadora entera."""
+
+    def test_se_lleva_lo_encontrado_sin_reescanear(self):
+        for i in range(6):
+            self.archivo("f%d.jpg" % i, 30000)
+        self.escanear()
+        otro = os.path.join(self.tmp, "otro_disco")
+
+        motor.clonar_indice(self.destino, otro)
+
+        pend, bytes_pend = motor.totales_pendientes(otro)
+        self.assertEqual(pend, 6)
+        self.assertGreater(bytes_pend, 0)
+        self.assertEqual(motor.origenes_guardados(otro),
+                         [self.origen], "se perdio de donde salia la copia")
+
+        motor.copiar(otro, plano=True)
+        self.assertTrue(motor.revisar(otro).completa)
+
+    def test_lo_ya_copiado_vuelve_a_la_cola(self):
+        self.archivo("a.jpg", 30000)
+        self.escanear()
+        self.copiar()
+        otro = os.path.join(self.tmp, "otro_disco")
+
+        motor.clonar_indice(self.destino, otro)
+
+        # En el destino nuevo todavia no hay nada: lo copiado apunta al
+        # viejo, asi que tiene que volver a la cola.
+        self.assertEqual(motor.totales_pendientes(otro)[0], 1)
+        motor.copiar(otro)
+        self.assertTrue(motor.revisar(otro).completa)
+        # Y el original nunca se toco.
+        self.assertTrue(os.path.exists(os.path.join(self.origen, "a.jpg")))
+
+    def test_indice_vacio(self):
+        self.archivo("a.jpg", 30000)
+        self.escanear()
+        self.assertTrue(motor.indice_vacio(self.destino))
+        self.copiar()
+        self.assertFalse(motor.indice_vacio(self.destino))
+
+
+class TestPreguntaSiNo(unittest.TestCase):
+    """Se muestra [y/n] pero se sigue aceptando la s de si."""
+
+    def setUp(self):
+        sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(
+            os.path.abspath(__file__))), "sistema"))
+        import consola
+        self.consola = consola
+        self.original = consola.preguntar
+
+    def tearDown(self):
+        self.consola.preguntar = self.original
+
+    def _responde(self, valor):
+        self.mostrado = []
+
+        def falso(msg, opciones=None, defecto=None):
+            self.mostrado.append(msg)
+            return valor
+        self.consola.preguntar = falso
+
+    def test_muestra_y_n(self):
+        self._responde("y")
+        self.consola.si_no("¿Seguimos?")
+        self.assertIn("[y/n]", self.mostrado[0])
+        self.assertNotIn("[s/n]", self.mostrado[0])
+
+    def test_acepta_las_dos_formas_de_decir_que_si(self):
+        for valor in ("y", "Y", "s", "S", "si", "yes", "Sí"):
+            self._responde(valor)
+            self.assertTrue(self.consola.si_no("¿?"), "rechazo %r" % valor)
+
+    def test_rechaza_el_no(self):
+        for valor in ("n", "N", "no", "", "cualquiera"):
+            self._responde(valor)
+            self.assertFalse(self.consola.si_no("¿?"), "acepto %r" % valor)
+
+
 class TestUtilidades(unittest.TestCase):
 
     def test_humano(self):

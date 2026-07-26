@@ -104,10 +104,10 @@ def menu_principal():
     print("    " + C.VERDE + "[4]" + C.R + "  Solo revisar qué hay "
           + C.GRIS + "(no copia nada)" + C.R)
     print("    " + C.VERDE + "[5]" + C.R + "  Continuar una copia que quedó a medias")
-    print("    " + C.VERDE + "[6]" + C.R + "  Ayuda")
-    print("    " + C.VERDE + "[7]" + C.R + "  " + C.B
+    print("    " + C.VERDE + "[6]" + C.R + "  " + C.B
           + "Revisar que no falte nada" + C.R + " "
           + C.GRIS + "(controla una copia ya hecha)" + C.R)
+    print("    " + C.VERDE + "[7]" + C.R + "  Ayuda")
     print("    " + C.ROJO + "[0]" + C.R + "  Salir")
     return ui.preguntar("Escribí el número y presioná ENTER "
                         + C.GRIS + "(ENTER = 1)" + C.R + ":",
@@ -427,10 +427,9 @@ def _flujo_interno(origenes, destino, solo_revisar, automatico):
         return
 
     # --- Control de espacio ---
-    espacio = _hay_espacio_suficiente(destino, escaneo)
-    if espacio == "cancelar":
+    destino, ya_filtro = resolver_espacio(destino, escaneo)
+    if not destino:
         return
-    ya_filtro = (espacio == "filtrado")
 
     # --- Como acomodar ---
     if automatico:
@@ -474,63 +473,124 @@ def _flujo_interno(origenes, destino, solo_revisar, automatico):
     return _hacer_copia(destino, plano, escaneo)
 
 
-def _hay_espacio_suficiente(destino, escaneo):
-    """Si no entra, FRENA y ofrece salidas.
+MARGEN_ESPACIO = 1.05     # un 5% de aire para el indice y el reporte
 
-    Devuelve "seguir", "filtrado" o "cancelar".
 
-    Antes solo mostraba una advertencia y arrancaba igual, con lo cual
-    el disco se llenaba y se generaba un error por cada archivo que
-    faltaba copiar.
+def resolver_espacio(destino, escaneo):
+    """Comprueba que la copia entre en el destino, y si no, ofrece salidas.
+
+    Devuelve (destino_final, ya_filtro). destino_final es None si el
+    usuario cancela, y puede ser DISTINTO del que entró: cambiar de
+    lugar de guardado es la primera opción, porque es la única que no
+    obliga a resignar archivos.
+
+    Antes esto solo mostraba una advertencia y arrancaba igual, con lo
+    cual el disco se llenaba y se generaba un error por cada archivo
+    que faltaba copiar.
     """
-    libre = motor.espacio_libre(destino)
-    print()
-    print("  Destino : " + C.CYAN + destino + C.R)
-    if libre is None:
-        return "seguir"
+    ya_filtro = False
+    faltantes = escaneo.total_bytes
 
-    print("  Espacio libre en el destino: " + motor.humano(libre))
-    necesario = escaneo.total_bytes * 1.05
-    if libre >= necesario:
-        return "seguir"
-
-    faltan = necesario - libre
-    print()
-    ui.error("NO HAY ESPACIO SUFICIENTE.")
-    ui.aviso("Hacen falta %s más de los que hay libres."
-             % motor.humano(faltan))
-    print()
-    print("    " + C.VERDE + "[1]" + C.R + "  Elegir qué tipos copiar "
-          + C.GRIS + "(ej: solo las fotos)" + C.R + "   "
-          + C.VERDE + "← recomendado" + C.R)
-    print("    " + C.VERDE + "[2]" + C.R + "  Copiar igual hasta donde entre")
-    ui.gris("       Se corta solo al llenarse, sin romper nada, y podés")
-    ui.gris("       continuar después en otro disco con la opción [5].")
-    print("    " + C.ROJO + "[0]" + C.R
-          + "  Cancelar y elegir otro destino")
-
-    r = ui.preguntar("Número:", ["0", "1", "2"])
-    if r in (None, "0"):
-        return "cancelar"
-    if r == "1":
-        elegir_categorias(destino, escaneo.resumen)
-        pend, bytes_pend = motor.totales_pendientes(destino)
+    while True:
+        libre = motor.espacio_libre(destino)
         print()
-        if pend == 0:
-            ui.error("Con esa elección no queda ningún archivo para copiar.")
-            ui.pausa()
-            return "cancelar"
-        print("  Ahora se van a copiar %d archivos (%s)."
-              % (pend, motor.humano(bytes_pend)))
-        if bytes_pend * 1.05 > libre:
-            ui.aviso("Sigue sin entrar: se va a copiar hasta llenar el disco")
-            ui.aviso("y después podés continuar en otro con la opción [5].")
-        else:
-            ui.exito("Ahora sí entra.")
-        if not ui.si_no("¿Seguimos?"):
-            return "cancelar"
-        return "filtrado"
-    return "seguir"
+        print("  Destino : " + C.CYAN + destino + C.R)
+        if libre is None:
+            return destino, ya_filtro
+
+        print("  Espacio libre en el destino: " + motor.humano(libre))
+        if libre >= faltantes * MARGEN_ESPACIO:
+            return destino, ya_filtro
+
+        print()
+        ui.error("NO HAY ESPACIO SUFICIENTE.")
+        ui.aviso("Hacen falta %s más de los que hay libres."
+                 % motor.humano(faltantes * MARGEN_ESPACIO - libre))
+        print()
+        print("    " + C.VERDE + "[1]" + C.R + "  " + C.B
+              + "Guardar en otro lugar" + C.R + "   "
+              + C.VERDE + "← recomendado" + C.R)
+        ui.gris("       Otro disco, otro pendrive, o una carpeta de la PC.")
+        ui.gris("       No hay que volver a revisar el disco: lo encontrado")
+        ui.gris("       se lleva al lugar nuevo y la copia sigue igual.")
+        print()
+        print("    " + C.VERDE + "[2]" + C.R + "  Elegir qué tipos copiar "
+              + C.GRIS + "(ej: solo las fotos)" + C.R)
+        print("    " + C.VERDE + "[3]" + C.R + "  Copiar igual hasta donde entre")
+        ui.gris("       Se corta solo al llenarse, sin romper nada, y podés")
+        ui.gris("       continuar después en otro disco con la opción [5].")
+        print("    " + C.ROJO + "[0]" + C.R + "  Cancelar")
+
+        r = ui.preguntar("Número " + C.GRIS + "(ENTER = 1)" + C.R + ":",
+                         ["0", "1", "2", "3"], "1")
+        if r in (None, "0"):
+            return None, False
+
+        if r == "1":
+            nuevo = mudar_destino(destino)
+            if nuevo:
+                destino = nuevo
+            continue
+
+        if r == "2":
+            elegir_categorias(destino, escaneo.resumen)
+            pend, faltantes = motor.totales_pendientes(destino)
+            ya_filtro = True
+            print()
+            if pend == 0:
+                ui.error("Con esa elección no queda ningún archivo para copiar.")
+                ui.pausa()
+                return None, False
+            print("  Ahora se van a copiar %d archivos (%s)."
+                  % (pend, motor.humano(faltantes)))
+            continue
+
+        return destino, ya_filtro      # copiar hasta donde entre
+
+
+def mudar_destino(destino_viejo):
+    """Elige un lugar nuevo y se lleva ahí lo ya encontrado.
+
+    Devuelve la carpeta nueva, o None si el usuario se arrepiente.
+    """
+    nuevo = elegir_destino()
+    if not nuevo or os.path.abspath(nuevo) == os.path.abspath(destino_viejo):
+        return None
+
+    print()
+    ui.gris("Llevando lo encontrado al lugar nuevo...")
+    try:
+        motor.clonar_indice(destino_viejo, nuevo)
+    except motor.DestinoNoEscribible as e:
+        print()
+        ui.error("Ahí tampoco se puede escribir.")
+        print("  %s" % e)
+        ui.pausa()
+        return None
+
+    _borrar_destino_vacio(destino_viejo)
+    ui.exito("Listo: no hizo falta volver a revisar el disco.")
+    return nuevo
+
+
+def _borrar_destino_vacio(carpeta):
+    """Saca la carpeta de respaldo que quedó sin usar al mudarse.
+
+    Solo si adentro no hay más que el índice que creó el programa: si
+    hubiera un solo archivo copiado, no se toca nada.
+    """
+    try:
+        if not motor.indice_vacio(carpeta):
+            return
+        for nombre in os.listdir(carpeta):
+            if not nombre.startswith(motor.NOMBRE_INDICE):
+                return
+        shutil.rmtree(carpeta, ignore_errors=True)
+        padre = os.path.dirname(carpeta)
+        if os.path.isdir(padre) and not os.listdir(padre):
+            os.rmdir(padre)
+    except OSError:
+        pass
 
 
 def elegir_categorias(destino, resumen):
@@ -676,8 +736,17 @@ def pantalla_todo_completo(destino, revision):
     ui.gris("   Se puede además comparar el contenido de cada uno, para")
     ui.gris("   descartar que alguno se haya dañado. Es más lento porque")
     ui.gris("   hay que leer la copia entera.")
-    if ui.si_no("¿Comparar también el contenido?", "n"):
+    print()
+    print("    " + C.VERDE + "[1]" + C.R + "  Comparar también el contenido")
+    print("    " + C.VERDE + "[2]" + C.R + "  Volver a revisar desde cero "
+          + C.GRIS + "(recorre el disco de nuevo)" + C.R)
+    print("    " + C.ROJO + "[0]" + C.R + "  Listo, volver al menú")
+    r = ui.preguntar("Número " + C.GRIS + "(ENTER = 0)" + C.R + ":",
+                     ["0", "1", "2"], "0")
+    if r == "1":
         return revision_profunda(destino)
+    if r == "2":
+        return pantalla_revision_desde_cero(destino)
     return "salir"
 
 
@@ -704,7 +773,7 @@ def revision_profunda(destino):
 def revisar_copia(destino, revision=None) -> None:
     """Muestra el estado de la copia y ofrece qué hacer con lo que falta.
 
-    Se llega acá al terminar una copia y también desde la opción [7]
+    Se llega acá al terminar una copia y también desde la opción [6]
     del menú, para controlar un respaldo hecho hace tiempo.
     """
     while True:
@@ -811,6 +880,10 @@ def menu_que_hacer(destino, revision):
         opciones.append(("profunda", "Comparar el contenido de cada archivo",
                          ["Detecta archivos dañados aunque pesen lo mismo."],
                          False))
+    opciones.append(("otra_vez", "Volver a revisar y comparar de nuevo",
+                     ["Vuelve a mirar la copia y muestra el resultado",
+                      "actualizado. No revisa el disco: son segundos."],
+                     False))
     opciones.append(("reporte", "Ver dónde está el REPORTE.txt", [], False))
 
     for i, (_clave, titulo, notas, recomendada) in enumerate(opciones, 1):
@@ -841,6 +914,9 @@ def menu_que_hacer(destino, revision):
 
     if clave == "profunda":
         return revision_profunda(destino)
+
+    if clave == "otra_vez":
+        return None            # el bucle la vuelve a calcular
 
     if clave == "reporte":
         print()
@@ -1044,7 +1120,7 @@ def continuar_anterior():
 
 
 def revisar_que_no_falte_nada():
-    """Opción [7]: control final de una copia ya hecha."""
+    """Opción [6]: control final de una copia ya hecha."""
     destino = elegir_copia_anterior("¿Qué copia querés revisar?")
     if not destino:
         return
@@ -1107,7 +1183,7 @@ def ayuda():
         "  · Al final revisa archivo por archivo que no falte nada y te",
         "    deja un REPORTE.txt con todo el detalle.",
         "",
-        C.VERDE + "REVISAR QUE NO FALTE NADA (opción 7):" + C.R,
+        C.VERDE + "REVISAR QUE NO FALTE NADA (opción 6):" + C.R,
         "  Al terminar de copiar, y también cuando quieras después, el",
         "  programa compara lo que hay en el disco con lo que hay en la",
         "  copia. Si falta algo te deja copiar solo eso, o revisar todo",
@@ -1181,9 +1257,9 @@ def main():
         elif op == "5":
             continuar_anterior()
         elif op == "6":
-            ayuda()
-        elif op == "7":
             revisar_que_no_falte_nada()
+        elif op == "7":
+            ayuda()
 
 
 if __name__ == "__main__":

@@ -158,10 +158,10 @@ QUE BUSCA (75 tipos de archivo):
   [5] Continuar una copia que quedo a medias
       Si se corto, sigue desde donde quedo.
 
-  [6] Ayuda
-
-  [7] REVISAR QUE NO FALTE NADA
+  [6] REVISAR QUE NO FALTE NADA
       El control final. Ver la seccion de abajo.
+
+  [7] Ayuda
 
 
 ----------------------------------------------------------------
@@ -196,13 +196,17 @@ QUE BUSCA (75 tipos de archivo):
      [3] Comparar el contenido byte a byte.
          Detecta archivos daniados aunque pesen lo mismo.
 
+     [4] Volver a revisar y comparar de nuevo.
+         Mira la copia otra vez y muestra el resultado
+         actualizado. Son segundos: no revisa el disco.
+
   Cuando copia, el programa saca una "huella digital" de cada
   archivo. Eso le permite despues comprobar que la copia no se
   haya daniado leyendo SOLO la copia, sin volver a leer el
   disco original: la mitad del trabajo.
 
   Todo esto tambien se puede correr despues, cuando quieras,
-  con la opcion [7] del menu. Sirve para controlar un respaldo
+  con la opcion [6] del menu. Sirve para controlar un respaldo
   que hiciste la semana pasada.
 
 
@@ -214,11 +218,15 @@ QUE BUSCA (75 tipos de archivo):
   compara con el espacio libre del destino. Si no entra, se
   detiene y te ofrece tres caminos:
 
+     - GUARDAR EN OTRO LUGAR. Es la recomendada: elegis otro
+       disco, otro pendrive o una carpeta de la computadora, y
+       la copia sigue igual. NO hay que volver a revisar el
+       disco, que es la parte lenta: lo que ya encontro se
+       lleva solo al lugar nuevo.
      - Elegir que tipos copiar (por ejemplo, solo las fotos).
      - Copiar igual hasta donde entre. Al llenarse corta solo,
        sin romper nada, y podes continuar en otro disco con la
        opcion [5].
-     - Cancelar y elegir otro destino.
 
 
 ----------------------------------------------------------------

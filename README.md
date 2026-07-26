@@ -68,8 +68,8 @@ Python 3.11 que corre desde la propia USB. Mac y Linux ya vienen con Python.
 | **[3]** | Elegir una carpeta a mano |
 | **[4]** | Solo revisar — cuenta y pesa todo sin copiar nada |
 | **[5]** | Continuar una copia que quedó a medias |
-| **[6]** | Ayuda |
-| **[7]** | **Revisar que no falte nada** — el control final sobre una copia ya hecha |
+| **[6]** | **Revisar que no falte nada** — el control final sobre una copia ya hecha |
+| **[7]** | Ayuda |
 
 ### Cómo queda organizado
 
@@ -115,9 +115,11 @@ entero.
 en pantalla y en el `REPORTE.txt` exactamente cuáles no pudo leer. Una copia
 incompleta que se cree completa es peor que no tener copia.
 
-**Si el disco se llena, frena.** Avisa antes de arrancar si no entra, y si se
-llena en el medio corta de inmediato en vez de generar un error por cada archivo
-que falta.
+**Si el disco se llena, frena.** Avisa antes de arrancar si no entra y ofrece
+**guardar en otro lugar**, que es la salida recomendada: se elige otro disco y la
+copia sigue, sin volver a revisar la computadora — el índice de lo ya encontrado
+se lleva solo al destino nuevo. Si aun así se llena en el medio, corta de
+inmediato en vez de generar un error por cada archivo que falta.
 
 **Verifica al final, y cierra el círculo.** Al terminar recorre archivo por
 archivo y muestra una tabla comparando lo que hay en el disco con lo que hay en
@@ -181,7 +183,7 @@ Sin dependencias, sin entorno virtual, sin nada que instalar:
 python3 -m unittest discover pruebas -v
 ```
 
-Las 57 pruebas cubren, entre otras cosas, que los originales queden intactos,
+Las 72 pruebas cubren, entre otras cosas, que los originales queden intactos,
 que los nombres repetidos no se pisen, que una copia interrumpida continúe donde
 quedó, que las bases de versiones anteriores se migren, que las carpetas
 ilegibles queden registradas, que el disco lleno corte de inmediato, que el

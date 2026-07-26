@@ -219,9 +219,16 @@ def preguntar(msg: str,
         error("Opcion no valida. Escribe una de: %s" % ", ".join(opciones))
 
 
-def si_no(msg: str, defecto: str = "s") -> bool:
-    r = preguntar(msg + C.GRIS + " [s/n]" + C.R, None, defecto)
-    return bool(r) and r.lower().startswith("s")
+def si_no(msg: str, defecto: str = "y") -> bool:
+    """Pregunta de si o no.
+
+    En pantalla dice siempre [y/n], que es lo que la gente ya vio mil
+    veces en cualquier programa. Pero se acepta igual la "s" de si,
+    porque el resto del programa esta en castellano y mas de uno la va
+    a escribir sin pensar.
+    """
+    r = preguntar(msg + C.GRIS + " [y/n]" + C.R, None, defecto)
+    return bool(r) and r.strip()[:1].lower() in ("y", "s")
 
 
 def pedir_ruta(msg: str) -> Optional[str]:

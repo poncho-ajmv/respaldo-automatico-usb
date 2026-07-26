@@ -35,6 +35,7 @@ __all__ = [
     "escanear", "copiar", "escribir_reporte", "totales_pendientes",
     "revisar", "revisar_desde_cero", "recuperar_faltantes",
     "origenes_guardados", "omitir_categorias", "reintentar_errores",
+    "clonar_indice", "indice_vacio",
     "carpetas_ilegibles", "estado_copia", "copias_anteriores",
     "carpetas_personales", "carpeta_conocida", "discos_disponibles",
     "espacio_libre", "humano",
@@ -502,6 +503,41 @@ def omitir_categorias(carpeta_destino: str,
     con.commit()
     con.close()
     return n
+
+
+def clonar_indice(destino_viejo: str, destino_nuevo: str) -> None:
+    """Copia el indice de un destino a otro.
+
+    Sirve para cambiar de lugar de guardado sin volver a revisar el
+    disco entero, que es lo caro: el escaneo de una computadora llena
+    puede tardar una hora, y lo que cambia es solo donde se escribe.
+
+    Usa la API de backup de sqlite y no una copia de archivo, porque el
+    modo WAL deja parte de los datos en archivos aparte y copiar solo
+    el .db daria una base incompleta.
+    """
+    viejo = abrir_indice(destino_viejo)
+    nuevo = abrir_indice(destino_nuevo)
+    try:
+        viejo.backup(nuevo)
+        # Los archivos que se hubieran alcanzado a copiar viven en el
+        # destino anterior: vuelven a la cola para escribirse en el
+        # nuevo. Los originales no se tocan, como siempre.
+        nuevo.execute("UPDATE archivos SET estado='pendiente', destino=NULL, "
+                      "huella=NULL WHERE estado='copiado'")
+        nuevo.commit()
+    finally:
+        viejo.close()
+        nuevo.close()
+
+
+def indice_vacio(carpeta_destino: str) -> bool:
+    """True si en esa carpeta no se llego a copiar ni un archivo."""
+    con = abrir_indice(carpeta_destino)
+    n = con.execute("SELECT COUNT(*) FROM archivos "
+                    "WHERE estado='copiado'").fetchone()[0]
+    con.close()
+    return n == 0
 
 
 def totales_pendientes(carpeta_destino: str) -> Tuple[int, int]:
