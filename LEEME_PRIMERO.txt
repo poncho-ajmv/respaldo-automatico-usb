@@ -155,11 +155,55 @@ QUE BUSCA (75 tipos de archivo):
       Cuenta y pesa todo SIN copiar. Uselo si queres saber
       cuanto espacio hace falta antes de arrancar.
 
-  [5] Continuar o verificar una copia anterior
-      Si se corto a la mitad, sigue desde donde quedo.
-      Tambien comprueba que todo se haya copiado bien.
+  [5] Continuar una copia que quedo a medias
+      Si se corto, sigue desde donde quedo.
 
   [6] Ayuda
+
+  [7] REVISAR QUE NO FALTE NADA
+      El control final. Ver la seccion de abajo.
+
+
+----------------------------------------------------------------
+  REVISAR QUE NO FALTE NADA
+----------------------------------------------------------------
+
+  Apenas termina de copiar, el programa hace solo una revision:
+  recorre archivo por archivo y te muestra una tabla como esta.
+
+     TIPO                  ENCONTRADOS   EN LA COPIA   ESTADO
+     ----------------------------------------------------------
+     Fotos                        8214          8214   completo
+     Videos                        412           409   faltan 3
+     Documentos                   2891          2891   completo
+
+  Si esta todo, sale el cartel de TODO COMPLETO y ya podes
+  sacar la USB tranquilo.
+
+  Si falta algo, te ofrece:
+
+     [1] Copiar de nuevo solo los que faltan.
+         Instantaneo: ya sabe cuales son.
+
+     [2] Revisar todo desde cero.
+         Vuelve a recorrer el disco entero. Encuentra tambien
+         los archivos que la primera vez no se pudieron leer
+         (por ejemplo si ahora lo abriste como administrador,
+         o le diste permiso a la Terminal en Mac), y los que
+         aparecieron despues. Tarda lo mismo que la primera
+         revision. Los que ya estan bien NO se vuelven a copiar.
+
+     [3] Comparar el contenido byte a byte.
+         Detecta archivos daniados aunque pesen lo mismo.
+
+  Cuando copia, el programa saca una "huella digital" de cada
+  archivo. Eso le permite despues comprobar que la copia no se
+  haya daniado leyendo SOLO la copia, sin volver a leer el
+  disco original: la mitad del trabajo.
+
+  Todo esto tambien se puede correr despues, cuando quieras,
+  con la opcion [7] del menu. Sirve para controlar un respaldo
+  que hiciste la semana pasada.
 
 
 ----------------------------------------------------------------

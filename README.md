@@ -67,8 +67,9 @@ Python 3.11 que corre desde la propia USB. Mac y Linux ya vienen con Python.
 | **[2]** | Copia rápida — solo Escritorio, Documentos, Descargas, Imágenes, Videos, Música, OneDrive, Dropbox y Google Drive. Reconoce los nombres en varios idiomas. |
 | **[3]** | Elegir una carpeta a mano |
 | **[4]** | Solo revisar — cuenta y pesa todo sin copiar nada |
-| **[5]** | Continuar o verificar una copia anterior |
+| **[5]** | Continuar una copia que quedó a medias |
 | **[6]** | Ayuda |
+| **[7]** | **Revisar que no falte nada** — el control final sobre una copia ya hecha |
 
 ### Cómo queda organizado
 
@@ -118,9 +119,23 @@ incompleta que se cree completa es peor que no tener copia.
 llena en el medio corta de inmediato en vez de generar un error por cada archivo
 que falta.
 
-**Verifica al final.** Controla que cada copia esté donde dice y con el peso
-correcto. La opción [5] ofrece además una verificación profunda que compara el
+**Verifica al final, y cierra el círculo.** Al terminar recorre archivo por
+archivo y muestra una tabla comparando lo que hay en el disco con lo que hay en
+la copia, categoría por categoría. Si falta algo ofrece tres caminos: copiar de
+nuevo solo lo que falta (instantáneo), revisar todo desde cero, o comparar el
 contenido byte a byte.
+
+Revisar desde cero vuelve a recorrer el disco y encuentra lo que las otras no
+pueden ver: **los archivos que la primera vez no se pudieron leer**. El caso
+típico es cerrar el programa, volver a abrirlo como administrador —o darle
+Acceso Total al Disco en macOS— y recuperar esas carpetas. Lo que ya está bien
+copiado no se toca.
+
+**La huella digital sale gratis.** Mientras copia, el programa calcula el hash
+de cada archivo con los bytes que ya está leyendo de todos modos. Guardado en el
+índice, permite comprobar después que la copia no se corrompió **leyendo solo la
+copia**, sin volver a leer el disco original: la mitad del trabajo, y detecta
+daño real, no solo archivos ausentes.
 
 ### Qué queda afuera
 
@@ -162,10 +177,12 @@ Sin dependencias, sin entorno virtual, sin nada que instalar:
 python3 -m unittest discover pruebas -v
 ```
 
-Las 29 pruebas cubren, entre otras cosas, que los originales queden intactos,
+Las 43 pruebas cubren, entre otras cosas, que los originales queden intactos,
 que los nombres repetidos no se pisen, que una copia interrumpida continúe donde
 quedó, que las bases de versiones anteriores se migren, que las carpetas
-ilegibles queden registradas y que el disco lleno corte de inmediato.
+ilegibles queden registradas, que el disco lleno corte de inmediato, que el
+control profundo detecte un archivo dañado del mismo peso, y que revisar desde
+cero recupere lo que la primera pasada no pudo leer.
 
 ---
 

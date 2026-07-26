@@ -20,6 +20,7 @@ Publicado bajo GNU General Public License v2.0 (ver LICENSE).
 
 import errno
 import hashlib
+import json
 import os
 import shutil
 import sqlite3
@@ -29,20 +30,23 @@ from datetime import datetime
 from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
 __all__ = [
-    "CATEGORIAS", "DestinoNoEscribible", "ResultadoEscaneo",
+    "CATEGORIAS", "DestinoNoEscribible", "SinOrigenesGuardados",
+    "ResultadoEscaneo", "ResultadoRevision",
     "escanear", "copiar", "verificar", "escribir_reporte",
-    "omitir_categorias", "reintentar_errores", "carpetas_ilegibles",
-    "estado_copia", "copias_anteriores", "carpetas_personales",
-    "carpeta_conocida", "discos_disponibles", "espacio_libre", "humano",
+    "revisar", "revisar_desde_cero", "recuperar_faltantes",
+    "origenes_guardados", "omitir_categorias", "reintentar_errores",
+    "carpetas_ilegibles", "estado_copia", "copias_anteriores",
+    "carpetas_personales", "carpeta_conocida", "discos_disponibles",
+    "espacio_libre", "humano",
 ]
 
-VERSION = "2.0"
+VERSION = "2.1"
 
 NOMBRE_INDICE = "_indice_copia.db"
 SUFIJO_PARCIAL = ".enproceso"     # marca de copia a medias
 UMBRAL_ALBUM = 10                 # carpetas con esta cantidad o mas
                                   # de archivos se copian enteras
-VERSION_ESQUEMA = 2
+VERSION_ESQUEMA = 3
 
 # Tamano minimo por categoria.
 #
@@ -333,6 +337,7 @@ _COLUMNAS_ARCHIVOS = [
     ("estado", "TEXT DEFAULT 'pendiente'"),
     ("destino", "TEXT"),
     ("error", "TEXT"),
+    ("huella", "TEXT"),
 ]
 
 
@@ -368,7 +373,8 @@ def _crear_tablas(con: sqlite3.Connection) -> None:
             modificado REAL,
             estado     TEXT DEFAULT 'pendiente',
             destino    TEXT,
-            error      TEXT
+            error      TEXT,
+            huella     TEXT
         )""")
     con.execute("""
         CREATE TABLE IF NOT EXISTS info (
@@ -503,6 +509,16 @@ def escanear(origenes: Sequence[str],
     incompleta sin que nadie se enterara.
     """
     con = abrir_indice(carpeta_destino)
+
+    # De donde salieron los archivos queda anotado: sin esto, "revisar
+    # todo desde cero" no sabria que discos volver a recorrer.
+    guardar_info(con, "origenes", json.dumps(list(origenes)))
+
+    # Los avisos de carpetas ilegibles son de ESTA pasada. Si no se
+    # limpian, al revisar de nuevo se acumularian los de la vez pasada
+    # y seguirian apareciendo carpetas que ya se pudieron leer.
+    con.execute("DELETE FROM omisiones")
+
     vistos = nuevos = 0
     total_bytes = 0
     salteados_tamano = 0
@@ -692,6 +708,47 @@ def _limpiar_parciales(carpeta_destino: str) -> int:
     return borrados
 
 
+TAM_BLOQUE = 1024 * 1024
+
+
+def _nueva_huella():
+    """blake2b es mas rapido que sha1 en Python y viene de fabrica."""
+    return hashlib.blake2b(digest_size=16)
+
+
+def _copiar_archivo(origen: str, destino: str) -> str:
+    """Copia un archivo y devuelve su huella digital.
+
+    La huella sale gratis: para copiar ya hay que leer todos los bytes
+    del original, asi que calcularla sobre la marcha no agrega ni una
+    lectura de disco. Guardada en la base, permite despues comprobar
+    que la copia no se corrompio SIN tener que volver a leer el
+    original: alcanza con leer la copia. Es la mitad del trabajo.
+    """
+    h = _nueva_huella()
+    with open(ruta_larga(origen), "rb") as ent, \
+            open(ruta_larga(destino), "wb") as sal:
+        while True:
+            bloque = ent.read(TAM_BLOQUE)
+            if not bloque:
+                break
+            h.update(bloque)
+            sal.write(bloque)
+    # Conserva fecha de creacion, modificacion y permisos, igual que
+    # hacia shutil.copy2.
+    shutil.copystat(ruta_larga(origen), ruta_larga(destino))
+    return h.hexdigest()
+
+
+def _huella_de(ruta: str) -> str:
+    """Huella de un archivo que ya existe."""
+    h = _nueva_huella()
+    with open(ruta_larga(ruta), "rb") as f:
+        for bloque in iter(lambda: f.read(TAM_BLOQUE), b""):
+            h.update(bloque)
+    return h.hexdigest()
+
+
 def _mensaje_error(e: Exception) -> str:
     """Traduce los errores del sistema a algo que se entienda."""
     if isinstance(e, OSError):
@@ -794,7 +851,7 @@ def copiar(carpeta_destino: str,
                 # queda un archivo roto haciendose pasar por bueno.
                 provisorio = archivo_dest + SUFIJO_PARCIAL
                 try:
-                    shutil.copy2(ruta_larga(ruta), ruta_larga(provisorio))
+                    huella = _copiar_archivo(ruta, provisorio)
                     os.replace(ruta_larga(provisorio), ruta_larga(archivo_dest))
                 except Exception:
                     # El pedazo a medias se borra ya mismo: si el disco
@@ -805,11 +862,11 @@ def copiar(carpeta_destino: str,
                         pass
                     raise
 
-                cambios.append(("copiado", archivo_dest, fid))
+                cambios.append(("copiado", archivo_dest, huella, fid))
                 copiados += 1
                 bytes_ok += tamano
             except Exception as e:
-                cambios.append(("error", None, fid))
+                cambios.append(("error", None, None, fid))
                 errores.append((_mensaje_error(e), fid))
                 fallidos += 1
                 if isinstance(e, OSError) and e.errno == errno.ENOSPC:
@@ -823,7 +880,8 @@ def copiar(carpeta_destino: str,
 
         if cambios:
             con.executemany(
-                "UPDATE archivos SET estado=?, destino=? WHERE id=?", cambios)
+                "UPDATE archivos SET estado=?, destino=?, huella=? "
+                "WHERE id=?", cambios)
         if errores:
             con.executemany("UPDATE archivos SET error=? WHERE id=?", errores)
         con.commit()
@@ -844,52 +902,203 @@ def copiar(carpeta_destino: str,
 #  FASE 3 - Verificar
 # ------------------------------------------------------------------
 
-def _hash(ruta: str) -> str:
-    h = hashlib.sha1()
-    with open(ruta_larga(ruta), "rb") as f:
-        for chunk in iter(lambda: f.read(1024 * 1024), b""):
-            h.update(chunk)
-    return h.hexdigest()
+class SinOrigenesGuardados(Exception):
+    """La copia no anoto de que discos salio. Pasa con las copias
+    hechas por versiones anteriores del programa."""
+
+
+class ResultadoRevision(object):
+    """Informe completo de una revision de la copia."""
+
+    __slots__ = ("por_categoria", "ok", "faltan", "distintos", "problemas",
+                 "bytes_faltantes", "profundo", "sin_huella")
+
+    def __init__(self, por_categoria, ok, faltan, distintos, problemas,
+                 bytes_faltantes, profundo, sin_huella):
+        self.por_categoria = por_categoria   # [(cat, en_disco, en_copia)]
+        self.ok = ok
+        self.faltan = faltan
+        self.distintos = distintos
+        self.problemas = problemas           # [(tipo, ruta_origen, id)]
+        self.bytes_faltantes = bytes_faltantes
+        self.profundo = profundo
+        self.sin_huella = sin_huella
+
+    @property
+    def total_disco(self) -> int:
+        return sum(n for _c, n, _b in self.por_categoria)
+
+    @property
+    def total_copia(self) -> int:
+        return sum(b for _c, _n, b in self.por_categoria)
+
+    @property
+    def completa(self) -> bool:
+        return self.faltan == 0 and self.distintos == 0
+
+
+def revisar(carpeta_destino: str,
+            profundo: bool = False,
+            progreso: Optional[Callable] = None) -> ResultadoRevision:
+    """Comprueba archivo por archivo que la copia este completa.
+
+    profundo=False  ->  compara nombre y peso. Tarda segundos y agarra
+                        lo que falta y lo que quedo cortado por la mitad.
+
+    profundo=True   ->  compara la huella digital. Detecta corrupcion de
+                        verdad. Como la huella se calculo mientras se
+                        copiaba, alcanza con leer la copia: NO hay que
+                        volver a leer el disco original. Es la mitad del
+                        trabajo que hacia la version anterior.
+    """
+    con = abrir_indice(carpeta_destino)
+    filas = con.execute(
+        "SELECT id, ruta, destino, tamano, categoria, estado, huella "
+        "FROM archivos WHERE estado != 'omitido' ORDER BY id").fetchall()
+    con.close()
+
+    en_disco: Dict[str, int] = {}
+    en_copia: Dict[str, int] = {}
+    problemas: List[Tuple[str, str, int]] = []
+    ok = faltan = distintos = sin_huella = 0
+    bytes_faltantes = 0
+
+    for i, (fid, origen, destino, tamano, cat, estado, huella) in \
+            enumerate(filas, 1):
+        if progreso:
+            progreso(i, len(filas))
+        en_disco[cat] = en_disco.get(cat, 0) + 1
+
+        if estado != "copiado" or not destino \
+                or not os.path.exists(ruta_larga(destino)):
+            faltan += 1
+            bytes_faltantes += tamano or 0
+            problemas.append(("FALTA", origen, fid))
+            continue
+
+        try:
+            if profundo:
+                if huella:
+                    igual = _huella_de(destino) == huella
+                else:
+                    # Copia vieja, sin huella guardada: no queda otra
+                    # que leer tambien el original.
+                    sin_huella += 1
+                    igual = _huella_de(destino) == _huella_de(origen)
+            else:
+                igual = os.path.getsize(ruta_larga(destino)) == tamano
+        except Exception:
+            igual = False
+
+        if igual:
+            ok += 1
+            en_copia[cat] = en_copia.get(cat, 0) + 1
+        else:
+            distintos += 1
+            bytes_faltantes += tamano or 0
+            problemas.append(("DIFERENTE", origen, fid))
+
+    por_categoria = sorted((c, n, en_copia.get(c, 0))
+                           for c, n in en_disco.items())
+    return ResultadoRevision(por_categoria, ok, faltan, distintos, problemas,
+                             bytes_faltantes, profundo, sin_huella)
 
 
 def verificar(carpeta_destino: str,
               profundo: bool = False,
               progreso: Optional[Callable] = None
               ) -> Tuple[int, int, int, List[Tuple[str, str]]]:
-    """Controla que cada copia este donde dice y con el peso correcto.
+    """Version corta de revisar(), para el resumen de siempre."""
+    r = revisar(carpeta_destino, profundo, progreso)
+    return r.ok, r.faltan, r.distintos, [(t, ruta) for t, ruta, _i in r.problemas]
 
-    profundo=True compara el contenido byte a byte (lento pero seguro).
-    """
+
+def recuperar_faltantes(carpeta_destino: str,
+                        problemas: Sequence[Tuple[str, str, int]]) -> int:
+    """Devuelve a la cola los archivos que faltan o quedaron distintos,
+    para que la proxima copia los haga de nuevo."""
+    ids = [(p[2],) for p in problemas]
+    if not ids:
+        return 0
     con = abrir_indice(carpeta_destino)
-    filas = con.execute(
-        "SELECT ruta, destino, tamano FROM archivos "
-        "WHERE estado='copiado'").fetchall()
+    con.executemany(
+        "UPDATE archivos SET estado='pendiente', destino=NULL, "
+        "huella=NULL, error=NULL WHERE id=?", ids)
+    con.commit()
+    con.close()
+    return len(ids)
+
+
+def origenes_guardados(carpeta_destino: str) -> List[str]:
+    """De que discos o carpetas salio esta copia."""
+    con = abrir_indice(carpeta_destino)
+    crudo = leer_info(con, "origenes")
+    con.close()
+    if not crudo:
+        return []
+    try:
+        return list(json.loads(crudo))
+    except ValueError:
+        return []
+
+
+def revisar_desde_cero(carpeta_destino: str,
+                       profundo: bool = False,
+                       progreso_escaneo: Optional[Callable] = None,
+                       progreso_revision: Optional[Callable] = None) -> dict:
+    """Vuelve a recorrer el disco entero y lo compara con la copia.
+
+    Es la pasada de control final. Encuentra tres cosas que la revision
+    normal no puede ver:
+
+      1. Archivos que la primera vez no se pudieron leer (por permisos)
+         y que ahora si, por ejemplo al abrir el programa como
+         administrador o despues de darle Acceso total al disco en Mac.
+      2. Archivos que aparecieron en el disco despues de la copia.
+      3. Copias que se borraron.
+
+    Con profundo=True agrega el cuarto caso: copias que siguen ahi y
+    pesan lo mismo, pero cuyo contenido se dano. Tarda mucho mas,
+    porque hay que leer todos los archivos de la copia.
+
+    No vuelve a copiar nada que ya este bien: solo deja en la cola lo
+    que falta.
+    """
+    origenes = origenes_guardados(carpeta_destino)
+    if not origenes:
+        raise SinOrigenesGuardados(
+            "Esta copia no anoto de donde salio. Elegi vos las carpetas "
+            "y volve a copiar: lo que ya este no se duplica.")
+
+    con = abrir_indice(carpeta_destino)
+    antes = con.execute("SELECT COUNT(*) FROM archivos").fetchone()[0]
     con.close()
 
-    ok = faltan = distintos = 0
-    problemas = []
+    escaneo = escanear(origenes, carpeta_destino, progreso=progreso_escaneo)
 
-    for i, (origen, destino, tamano) in enumerate(filas, 1):
-        if progreso:
-            progreso(i, len(filas))
-        if not destino or not os.path.exists(ruta_larga(destino)):
-            faltan += 1
-            problemas.append(("FALTA", origen))
-            continue
-        try:
-            if profundo:
-                igual = _hash(origen) == _hash(destino)
-            else:
-                igual = os.path.getsize(ruta_larga(destino)) == tamano
-        except Exception:
-            igual = False
-        if igual:
-            ok += 1
-        else:
-            distintos += 1
-            problemas.append(("DIFERENTE", origen))
+    con = abrir_indice(carpeta_destino)
+    despues = con.execute("SELECT COUNT(*) FROM archivos").fetchone()[0]
+    con.close()
 
-    return ok, faltan, distintos, problemas
+    revision = revisar(carpeta_destino, profundo=profundo,
+                       progreso=progreso_revision)
+    faltaban = recuperar_faltantes(carpeta_destino, revision.problemas)
+
+    con = abrir_indice(carpeta_destino)
+    pendientes, bytes_pend = con.execute(
+        "SELECT COUNT(*), SUM(tamano) FROM archivos "
+        "WHERE estado='pendiente'").fetchone()
+    con.close()
+
+    return {
+        "ya_bien": revision.ok,
+        "aparecieron": despues - antes,
+        "faltaban": faltaban,
+        "para_copiar": pendientes,
+        "bytes": bytes_pend or 0,
+        "escaneo": escaneo,
+        "revision": revision,
+    }
 
 
 # ------------------------------------------------------------------
@@ -988,6 +1197,10 @@ def escribir_reporte(carpeta_destino: str,
             if total_errores > len(errores):
                 f.write("  ... y %d archivos mas.\n"
                         % (total_errores - len(errores)))
+
+        f.write("\nDe cada archivo copiado se guardo una huella digital.\n")
+        f.write("Con la opcion [7] del menu se puede comprobar despues que\n")
+        f.write("la copia no se haya daniado, sin volver a leer el original.\n")
 
         f.write("\nNOTA: los archivos originales NO fueron modificados,\n")
         f.write("movidos ni borrados. Esto fue una copia.\n")

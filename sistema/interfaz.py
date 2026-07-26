@@ -81,12 +81,15 @@ def menu_principal():
     print("    " + C.VERDE + "[3]" + C.R + "  Elegir yo la carpeta a copiar")
     print("    " + C.VERDE + "[4]" + C.R + "  Solo revisar qué hay "
           + C.GRIS + "(no copia nada)" + C.R)
-    print("    " + C.VERDE + "[5]" + C.R + "  Continuar o verificar una copia anterior")
+    print("    " + C.VERDE + "[5]" + C.R + "  Continuar una copia que quedó a medias")
     print("    " + C.VERDE + "[6]" + C.R + "  Ayuda")
+    print("    " + C.VERDE + "[7]" + C.R + "  " + C.B
+          + "Revisar que no falte nada" + C.R + " "
+          + C.GRIS + "(controla una copia ya hecha)" + C.R)
     print("    " + C.ROJO + "[0]" + C.R + "  Salir")
     return ui.preguntar("Escribí el número y presioná ENTER "
                         + C.GRIS + "(ENTER = 1)" + C.R + ":",
-                        ["0", "1", "2", "3", "4", "5", "6"], "1")
+                        ["0", "1", "2", "3", "4", "5", "6", "7"], "1")
 
 
 # ------------------------------------------------------------------
@@ -526,9 +529,9 @@ def _hacer_copia(destino, plano, escaneo=None):
         print()
 
     ui.titulo("PASO 3 de 3: verificando")
-    verif = motor.verificar(
-        destino, profundo=False,
-        progreso=lambda i, t: mostrar_copia(i, t, 0, "verificando"))
+    revision = motor.revisar(
+        destino, progreso=lambda i, t: mostrar_copia(i, t, 0, "verificando"))
+    verif = (revision.ok, revision.faltan, revision.distintos, [])
     print("\n")
 
     reporte = motor.escribir_reporte(destino, resultado, verif, escaneo)
@@ -565,16 +568,274 @@ def _hacer_copia(destino, plano, escaneo=None):
     print("    Detalle completo: " + C.GRIS + os.path.basename(reporte) + C.R)
     print()
     ui.exito("   Tus archivos originales no fueron modificados.")
+    ui.pausa("Presiona ENTER para hacer la revisión final...")
+
+    revisar_copia(destino, revision)
+
+
+# ------------------------------------------------------------------
+#  Revision final: comprobar que no falte nada
+# ------------------------------------------------------------------
+
+def mostrar_progreso_revision(i, total):
+    sys.stdout.write("\r  %s  %s/%s  revisando          "
+                     % (ui.barra(i, total), i, total))
+    sys.stdout.flush()
+
+
+def tabla_revision(revision) -> None:
+    """La tabla que compara lo que hay en el disco con lo que hay
+    en la copia, categoría por categoría."""
+    ui.titulo("REVISIÓN FINAL: uno por uno")
+    if revision.profundo:
+        ui.gris("Se comparó la huella digital de cada archivo: si un byte")
+        ui.gris("hubiera cambiado, aparecería como DIFERENTE.")
+    else:
+        ui.gris("Se comprobó que cada archivo esté en la copia y que pese")
+        ui.gris("exactamente lo mismo que el original.")
+    print()
+    print("    %-20s %12s %13s   %s"
+          % ("TIPO", "ENCONTRADOS", "EN LA COPIA", "ESTADO"))
+    print(C.GRIS + "    " + "-" * 58 + C.R)
+    for cat, en_disco, en_copia in revision.por_categoria:
+        if en_copia == en_disco:
+            estado = C.VERDE + "completo" + C.R
+        else:
+            estado = C.ROJO + ("faltan %d" % (en_disco - en_copia)) + C.R
+        print("    %-20s %12d %13d   %s" % (cat, en_disco, en_copia, estado))
+    print(C.GRIS + "    " + "-" * 58 + C.R)
+    print(C.B + "    %-20s %12d %13d" % ("TOTAL", revision.total_disco,
+                                         revision.total_copia) + C.R)
+
+
+def pantalla_todo_completo(destino, revision) -> None:
+    ui.banner()
+    ui.centrar("REVISIÓN COMPLETA", C.VERDE + C.B)
+    print()
+    print("    Archivos en el disco     : %d" % revision.total_disco)
+    print("    Archivos en la copia     : " + C.B + str(revision.total_copia) + C.R)
+    print("    Faltantes                : " + C.VERDE + "0" + C.R)
+    print("    Diferentes               : " + C.VERDE + "0" + C.R)
+    print()
+    print(C.VERDE + "    " + "=" * 50 + C.R)
+    ui.exito("     TODO LO QUE HAY EN ESTA COMPUTADORA ESTA EN LA")
+    ui.exito("     COPIA. NO FALTA NADA.")
+    print(C.VERDE + "    " + "=" * 50 + C.R)
+    if revision.profundo:
+        print()
+        ui.gris("   Se comparó el contenido completo, no solo el tamaño.")
+    print()
+    print("    Copia guardada en:")
+    print("    " + C.CYAN + destino + C.R)
+    print()
+    ui.gris("   Ya podés sacar la USB con tranquilidad.")
     ui.pausa("Presiona ENTER para volver al menú...")
+
+
+def revisar_copia(destino, revision=None) -> None:
+    """Muestra el estado de la copia y ofrece qué hacer con lo que falta.
+
+    Se llega acá al terminar una copia y también desde la opción [7]
+    del menú, para controlar un respaldo hecho hace tiempo.
+    """
+    while True:
+        if revision is None:
+            ui.banner()
+            ui.titulo("Revisando la copia")
+            print()
+            try:
+                revision = motor.revisar(
+                    destino, progreso=mostrar_progreso_revision)
+            except KeyboardInterrupt:
+                print()
+                ui.aviso("Revisión cancelada.")
+                return
+            print("\n")
+
+        ui.banner()
+        tabla_revision(revision)
+
+        if revision.completa:
+            pantalla_todo_completo(destino, revision)
+            return
+
+        print()
+        ui.error("Faltan %d archivos (%s)."
+                 % (revision.faltan + revision.distintos,
+                    motor.humano(revision.bytes_faltantes)))
+        print()
+        for tipo, ruta, _fid in revision.problemas[:6]:
+            color = C.ROJO if tipo == "FALTA" else C.AMAR
+            print("    " + color + "[%s]" % tipo + C.R + " " + C.GRIS
+                  + ruta[-58:] + C.R)
+        if len(revision.problemas) > 6:
+            ui.gris("  ... y %d más. La lista completa está en el REPORTE."
+                    % (len(revision.problemas) - 6))
+
+        siguiente = menu_que_hacer(destino, revision)
+        if siguiente == "salir":
+            return
+        revision = siguiente
+
+
+def menu_que_hacer(destino, revision):
+    """Devuelve la revisión nueva, o 'salir'."""
+    print()
+    ui.titulo("¿Qué querés hacer con lo que falta?")
+    print()
+    print("    " + C.VERDE + "[1]" + C.R + "  " + C.B
+          + "Copiar de nuevo solo los %d que faltan" % len(revision.problemas)
+          + C.R + "   " + C.VERDE + "← recomendado" + C.R)
+    ui.gris("       Rápido: no vuelve a revisar el disco, ya sabe cuáles son.")
+    print()
+    print("    " + C.VERDE + "[2]" + C.R + "  " + C.B
+          + "Revisar todo desde cero" + C.R)
+    ui.gris("       Vuelve a recorrer el disco entero y compara con lo que")
+    ui.gris("       hay copiado. Encuentra también los archivos que la")
+    ui.gris("       primera vez no se pudieron leer, o los que aparecieron")
+    ui.gris("       después. Tarda lo mismo que el escaneo original.")
+    print()
+    print("    " + C.VERDE + "[3]" + C.R
+          + "  Comparar contenido byte a byte "
+          + C.GRIS + "(lento, detecta corrupción)" + C.R)
+    print("    " + C.VERDE + "[4]" + C.R + "  Ver dónde está el REPORTE.txt")
+    print("    " + C.ROJO + "[0]" + C.R + "  Volver al menú")
+
+    r = ui.preguntar("Número:", ["0", "1", "2", "3", "4"])
+    if r in (None, "0"):
+        return "salir"
+
+    if r == "1":
+        n = motor.recuperar_faltantes(destino, revision.problemas)
+        print()
+        ui.exito("%d archivos vuelven a la cola." % n)
+        print()
+        try:
+            resultado = motor.copiar(destino, lote=200, progreso=mostrar_copia)
+        except KeyboardInterrupt:
+            print()
+            ui.aviso("Pausado. El avance quedó guardado.")
+            ui.pausa()
+            return "salir"
+        print("\n")
+        ui.exito("Copiados ahora: %d  (%s)"
+                 % (resultado["copiados"], motor.humano(resultado["bytes"])))
+        if resultado["errores"]:
+            ui.error("%d no se pudieron copiar. Mirá el REPORTE."
+                     % resultado["errores"])
+        motor.escribir_reporte(destino, resultado)
+        ui.pausa()
+        return None
+
+    if r == "2":
+        return revision_desde_cero(destino)
+
+    if r == "3":
+        ui.banner()
+        ui.titulo("Comparando el contenido byte a byte")
+        ui.gris("Se lee cada archivo de la copia y se compara su huella")
+        ui.gris("digital con la que se calculó al copiarlo. Esto detecta")
+        ui.gris("corrupción, no solo archivos faltantes.")
+        ui.gris("Puede tardar bastante: dejalo corriendo.")
+        print()
+        try:
+            return motor.revisar(destino, profundo=True,
+                                 progreso=mostrar_progreso_revision)
+        except KeyboardInterrupt:
+            print()
+            ui.aviso("Cancelado.")
+            ui.pausa()
+            return "salir"
+
+    if r == "4":
+        print()
+        print("    " + C.CYAN + os.path.join(destino, "REPORTE.txt") + C.R)
+        ui.gris("Abrilo con el Bloc de notas.")
+        ui.pausa()
+        return revision
+
+
+def revision_desde_cero(destino):
+    """Vuelve a recorrer el disco entero y compara con la copia."""
+    ui.banner()
+    ui.titulo("REVISANDO TODO DESDE CERO")
+    ui.gris("Recorriendo el disco de nuevo y comparando con la copia.")
+    ui.gris("Los archivos que ya están bien no se vuelven a copiar.")
+    print()
+    ui.gris("Se puede además comparar el contenido de cada archivo, para")
+    ui.gris("detectar los que estén dañados aunque pesen lo mismo. Es")
+    ui.gris("mucho más lento porque hay que leer la copia entera.")
+    profundo = ui.si_no("¿Comparar también el contenido?", "n")
+    aviso_permisos_mac()
+    print()
+
+    try:
+        r = motor.revisar_desde_cero(
+            destino, profundo=profundo,
+            progreso_escaneo=mostrar_escaneo,
+            progreso_revision=mostrar_progreso_revision)
+    except motor.SinOrigenesGuardados as e:
+        print()
+        ui.aviso(str(e))
+        ui.pausa()
+        return "salir"
+    except KeyboardInterrupt:
+        print()
+        ui.aviso("Cancelado. No se perdió nada.")
+        ui.pausa()
+        return "salir"
+
+    print("\n")
+    ui.titulo("Resultado de la revisión")
+    print("    Ya estaban bien copiados     : " + C.VERDE
+          + str(r["ya_bien"]) + C.R)
+    print("    Faltaban de la vez anterior  : " + C.AMAR
+          + str(r["faltaban"]) + C.R)
+    print("    Aparecieron ahora            : " + C.AMAR
+          + str(r["aparecieron"]) + C.R + "  "
+          + C.GRIS + "(archivos nuevos o que antes no se pudieron leer)" + C.R)
+    print(C.GRIS + "    " + "-" * 36 + C.R)
+    print(C.B + "    Para copiar                  : %d   (%s)"
+          % (r["para_copiar"], motor.humano(r["bytes"])) + C.R)
+
+    mostrar_carpetas_ilegibles(r["escaneo"])
+
+    if r["para_copiar"] == 0:
+        print()
+        ui.exito("No falta nada. La copia está completa.")
+        ui.pausa()
+        return r["revision"]
+
+    print()
+    ui.exito("Los %d que ya estaban no se tocan: solo se agregan los %d."
+             % (r["ya_bien"], r["para_copiar"]))
+    if not ui.si_no("¿Los copiamos ahora?"):
+        return "salir"
+
+    print()
+    try:
+        resultado = motor.copiar(destino, lote=200, progreso=mostrar_copia)
+    except KeyboardInterrupt:
+        print()
+        ui.aviso("Pausado. El avance quedó guardado.")
+        ui.pausa()
+        return "salir"
+    print("\n")
+    ui.exito("Copiados ahora: %d  (%s)"
+             % (resultado["copiados"], motor.humano(resultado["bytes"])))
+    motor.escribir_reporte(destino, resultado)
+    ui.pausa()
+    return None
 
 
 # ------------------------------------------------------------------
 #  Continuar / verificar una copia anterior
 # ------------------------------------------------------------------
 
-def continuar_anterior():
+def elegir_copia_anterior(titulo="Copias anteriores encontradas"):
+    """Busca respaldos hechos por este programa y deja elegir uno."""
     ui.banner()
-    ui.titulo("Copias anteriores encontradas")
+    ui.titulo(titulo)
     candidatos = []
     lugares = [os.path.join(carpeta_escritorio(), CARPETA_PRINCIPAL),
                os.path.join(RAIZ, CARPETA_PRINCIPAL),
@@ -591,7 +852,7 @@ def continuar_anterior():
         ruta = ui.preguntar(
             "Escribí la ruta de la copia (o ENTER para volver):", None, "")
         if not ruta:
-            return
+            return None
         candidatos = [ruta.strip().strip('"').strip("'")]
     else:
         for i, c in enumerate(candidatos, 1):
@@ -606,17 +867,37 @@ def continuar_anterior():
         r = ui.preguntar("Número:",
                          [str(i) for i in range(len(candidatos) + 1)])
         if r in (None, "0"):
-            return
+            return None
         candidatos = [candidatos[int(r) - 1]]
 
     destino = candidatos[0]
     if not os.path.exists(os.path.join(destino, motor.NOMBRE_INDICE)):
         ui.error("Ahí no hay una copia de este programa.")
         ui.pausa()
-        return
+        return None
+    return destino
 
+
+def continuar_anterior():
+    destino = elegir_copia_anterior()
+    if not destino:
+        return
     try:
         _menu_copia_anterior(destino)
+    except motor.DestinoNoEscribible as e:
+        print()
+        ui.error("No se puede escribir en esa copia.")
+        print("  %s" % e)
+        ui.pausa()
+
+
+def revisar_que_no_falte_nada():
+    """Opción [7]: control final de una copia ya hecha."""
+    destino = elegir_copia_anterior("¿Qué copia querés revisar?")
+    if not destino:
+        return
+    try:
+        revisar_copia(destino)
     except motor.DestinoNoEscribible as e:
         print()
         ui.error("No se puede escribir en esa copia.")
@@ -633,12 +914,10 @@ def _menu_copia_anterior(destino):
         print("    Omitidos  : %d" % d["omitido"])
     print()
     print("    " + C.VERDE + "[1]" + C.R + "  Continuar la copia")
-    print("    " + C.VERDE + "[2]" + C.R + "  Verificar que todo esté bien (rápido)")
-    print("    " + C.VERDE + "[3]" + C.R
-          + "  Verificación profunda (compara contenido, lenta)")
-    print("    " + C.VERDE + "[4]" + C.R + "  Reintentar los que fallaron")
+    print("    " + C.VERDE + "[2]" + C.R + "  Revisar que no falte nada")
+    print("    " + C.VERDE + "[3]" + C.R + "  Reintentar los que fallaron")
     print("    " + C.ROJO + "[0]" + C.R + "  Volver")
-    r = ui.preguntar("Número:", ["0", "1", "2", "3", "4"])
+    r = ui.preguntar("Número:", ["0", "1", "2", "3"])
 
     if r == "1":
         print()
@@ -658,23 +937,10 @@ def _menu_copia_anterior(destino):
         motor.escribir_reporte(destino, resultado)
         ui.pausa()
 
-    elif r in ("2", "3"):
-        print()
-        ok, faltan, dist, problemas = motor.verificar(
-            destino, profundo=(r == "3"),
-            progreso=lambda i, t: mostrar_copia(i, t, 0, "verificando"))
-        print("\n")
-        print("    Correctos : " + C.VERDE + str(ok) + C.R)
-        print("    Faltantes : %s%d%s" % (C.ROJO if faltan else "", faltan, C.R))
-        print("    Distintos : %s%d%s" % (C.ROJO if dist else "", dist, C.R))
-        if problemas:
-            print()
-            ui.aviso("  Primeros problemas:")
-            for tipo, ruta in problemas[:10]:
-                print("      [%s] %s" % (tipo, ruta[:60]))
-        ui.pausa()
+    elif r == "2":
+        revisar_copia(destino)
 
-    elif r == "4":
+    elif r == "3":
         n = motor.reintentar_errores(destino)
         print()
         ui.exito("%d archivos vuelven a la cola. Elegí 'Continuar la copia'." % n)
@@ -700,8 +966,16 @@ def ayuda():
         "    el avance se guarda y podés continuar después (opción 5).",
         "  · Si hay carpetas que el sistema no lo deja leer, te avisa",
         "    cuáles al terminar. No se saltea nada en silencio.",
-        "  · Al final revisa que cada copia haya quedado bien y te deja",
-        "    un archivo REPORTE.txt con todo el detalle.",
+        "  · Al final revisa archivo por archivo que no falte nada y te",
+        "    deja un REPORTE.txt con todo el detalle.",
+        "",
+        C.VERDE + "REVISAR QUE NO FALTE NADA (opción 7):" + C.R,
+        "  Al terminar de copiar, y también cuando quieras después, el",
+        "  programa compara lo que hay en el disco con lo que hay en la",
+        "  copia. Si falta algo te deja copiar solo eso, o revisar todo",
+        "  desde cero para encontrar los archivos que la primera vez no",
+        "  se pudieron leer. También puede comparar el contenido byte a",
+        "  byte, para detectar archivos dañados aunque pesen lo mismo.",
         "",
         C.AMAR + "CONSEJOS:" + C.R,
         "  · Empezá con la opción [4] para ver cuánto pesa todo.",
@@ -749,6 +1023,8 @@ def main():
             continuar_anterior()
         elif op == "6":
             ayuda()
+        elif op == "7":
+            revisar_que_no_falte_nada()
 
 
 if __name__ == "__main__":

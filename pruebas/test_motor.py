@@ -294,20 +294,20 @@ class TestDiscoLleno(BasePrueba):
             self.archivo("f%d.pdf" % i, 30000)
         self.escanear()
 
-        real = shutil.copy2
+        real = motor._copiar_archivo
         llamadas = {"n": 0}
 
-        def copy2_que_se_llena(src, dst, **kw):
+        def copiar_que_se_llena(src, dst):
             llamadas["n"] += 1
             if llamadas["n"] > 3:
                 raise OSError(errno.ENOSPC, "No space left on device")
-            return real(src, dst, **kw)
+            return real(src, dst)
 
-        shutil.copy2 = copy2_que_se_llena
+        motor._copiar_archivo = copiar_que_se_llena
         try:
             resultado = self.copiar()
         finally:
-            shutil.copy2 = real
+            motor._copiar_archivo = real
 
         self.assertTrue(resultado["sin_espacio"])
         self.assertEqual(resultado["copiados"], 3)
@@ -318,23 +318,27 @@ class TestDiscoLleno(BasePrueba):
         for i in range(10):
             self.archivo("f%d.pdf" % i, 30000)
         self.escanear()
-        real = shutil.copy2
+        real = motor._copiar_archivo
         llamadas = {"n": 0}
 
-        def copy2_que_se_llena(src, dst, **kw):
+        def copiar_que_se_llena(src, dst):
             llamadas["n"] += 1
             if llamadas["n"] > 2:
                 raise OSError(errno.ENOSPC, "No space left on device")
-            return real(src, dst, **kw)
+            return real(src, dst)
 
-        shutil.copy2 = copy2_que_se_llena
+        motor._copiar_archivo = copiar_que_se_llena
         try:
             self.copiar()
         finally:
-            shutil.copy2 = real
+            motor._copiar_archivo = real
 
-        ok, faltan, distintos, _ = motor.verificar(self.destino)
-        self.assertEqual((ok, faltan, distintos), (2, 0, 0))
+        # Los 2 que alcanzaron a copiarse estan enteros y bien; los otros
+        # 8 se informan como faltantes, que es exactamente lo que la
+        # revision final le tiene que mostrar al usuario.
+        r = motor.revisar(self.destino)
+        self.assertEqual((r.ok, r.faltan, r.distintos), (2, 8, 0))
+        self.assertFalse(r.completa)
         for nombre in os.listdir(os.path.join(self.destino, "Documentos")):
             self.assertFalse(nombre.endswith(motor.SUFIJO_PARCIAL))
 
@@ -387,6 +391,198 @@ class TestVerificacion(BasePrueba):
         self.assertEqual((ok, faltan, distintos), (0, 0, 1))
         # El control rapido, que solo mira el peso, no puede verlo:
         self.assertEqual(motor.verificar(self.destino)[0], 1)
+
+
+class TestHuellaDigital(BasePrueba):
+    """La huella se calcula mientras se copia, sin leer nada de mas."""
+
+    def test_se_guarda_al_copiar(self):
+        self.archivo("a.jpg", 30000)
+        self.escanear()
+        self.copiar()
+        con = motor.abrir_indice(self.destino)
+        huella = con.execute("SELECT huella FROM archivos").fetchone()[0]
+        con.close()
+        self.assertTrue(huella)
+        self.assertEqual(huella, motor._huella_de(
+            os.path.join(self.destino, "Fotos", "a.jpg")))
+
+    def test_la_copia_conserva_la_fecha(self):
+        origen = self.archivo("a.jpg", 30000)
+        os.utime(origen, (1000000000, 1000000000))
+        self.escanear()
+        self.copiar()
+        copia = os.path.join(self.destino, "Fotos", "a.jpg")
+        self.assertEqual(int(os.path.getmtime(copia)), 1000000000)
+
+    def test_la_copia_es_identica_byte_a_byte(self):
+        origen = self.archivo("a.jpg", 300000)
+        self.escanear()
+        self.copiar()
+        copia = os.path.join(self.destino, "Fotos", "a.jpg")
+        with open(origen, "rb") as a, open(copia, "rb") as b:
+            self.assertEqual(a.read(), b.read())
+
+
+class TestRevision(BasePrueba):
+    """La pasada de control final."""
+
+    def _copia_de_prueba(self):
+        self.archivo("a.jpg", 30000)
+        self.archivo("b.jpg", 30000)
+        self.archivo("c.pdf", 30000)
+        self.escanear()
+        self.copiar()
+
+    def test_todo_completo(self):
+        self._copia_de_prueba()
+        r = motor.revisar(self.destino)
+        self.assertTrue(r.completa)
+        self.assertEqual(r.total_disco, r.total_copia)
+        self.assertEqual(dict((c, (n, b)) for c, n, b in r.por_categoria),
+                         {"Fotos": (2, 2), "Documentos": (1, 1)})
+
+    def test_detecta_una_copia_borrada(self):
+        self._copia_de_prueba()
+        os.remove(os.path.join(self.destino, "Fotos", "a.jpg"))
+        r = motor.revisar(self.destino)
+        self.assertFalse(r.completa)
+        self.assertEqual(r.faltan, 1)
+        self.assertEqual(r.problemas[0][0], "FALTA")
+        self.assertEqual(dict((c, b) for c, _n, b in r.por_categoria)["Fotos"], 1)
+
+    def test_el_control_profundo_detecta_corrupcion(self):
+        self._copia_de_prueba()
+        copia = os.path.join(self.destino, "Fotos", "a.jpg")
+        with open(copia, "r+b") as f:      # mismo peso, contenido cambiado
+            f.seek(500)
+            f.write(b"CORRUPTO")
+        self.assertTrue(motor.revisar(self.destino).completa,
+                        "el control por peso no puede verlo, y esta bien")
+        r = motor.revisar(self.destino, profundo=True)
+        self.assertFalse(r.completa)
+        self.assertEqual(r.distintos, 1)
+        self.assertEqual(r.problemas[0][0], "DIFERENTE")
+
+    def test_el_control_profundo_no_lee_el_original(self):
+        """Con la huella guardada alcanza con leer la copia."""
+        self._copia_de_prueba()
+        os.rename(self.origen, self.origen + "_mudado")
+        try:
+            r = motor.revisar(self.destino, profundo=True)
+            self.assertTrue(r.completa,
+                            "necesito el original y no deberia")
+            self.assertEqual(r.sin_huella, 0)
+        finally:
+            os.rename(self.origen + "_mudado", self.origen)
+
+    def test_recuperar_faltantes_los_vuelve_a_copiar(self):
+        self._copia_de_prueba()
+        os.remove(os.path.join(self.destino, "Fotos", "a.jpg"))
+        r = motor.revisar(self.destino)
+        self.assertEqual(motor.recuperar_faltantes(self.destino, r.problemas), 1)
+        self.copiar()
+        self.assertTrue(motor.revisar(self.destino).completa)
+
+
+class TestRevisarDesdeCero(BasePrueba):
+    """Vuelve a recorrer el disco y encuentra lo que antes no estaba."""
+
+    def test_encuentra_archivos_nuevos(self):
+        self.archivo("a.jpg", 30000)
+        self.escanear()
+        self.copiar()
+        self.archivo("nuevo.jpg", 30000)          # aparecio despues
+        r = motor.revisar_desde_cero(self.destino)
+        self.assertEqual(r["aparecieron"], 1)
+        self.assertEqual(r["para_copiar"], 1)
+        self.copiar()
+        self.assertTrue(motor.revisar(self.destino).completa)
+
+    def test_recupera_una_copia_borrada(self):
+        self.archivo("a.jpg", 30000)
+        self.escanear()
+        self.copiar()
+        os.remove(os.path.join(self.destino, "Fotos", "a.jpg"))
+        r = motor.revisar_desde_cero(self.destino)
+        self.assertEqual(r["faltaban"], 1)
+        self.copiar()
+        self.assertTrue(motor.revisar(self.destino).completa)
+
+    def test_no_duplica_lo_que_ya_estaba(self):
+        for i in range(5):
+            self.archivo("f%d.jpg" % i, 30000)
+        self.escanear()
+        self.copiar()
+        r = motor.revisar_desde_cero(self.destino)
+        self.assertEqual(r["ya_bien"], 5)
+        self.assertEqual(r["para_copiar"], 0)
+        self.assertEqual(len(self.copiados()), 5)
+
+    def test_con_profundo_recupera_los_archivos_danados(self):
+        self.archivo("a.jpg", 30000)
+        self.archivo("b.jpg", 30000)
+        self.escanear()
+        self.copiar()
+        copia = os.path.join(self.destino, "Fotos", "a.jpg")
+        with open(copia, "r+b") as f:      # mismo peso, contenido dañado
+            f.seek(100)
+            f.write(b"DANIADO")
+
+        sin_profundo = motor.revisar_desde_cero(self.destino)
+        self.assertEqual(sin_profundo["para_copiar"], 0,
+                         "el control por peso no puede verlo")
+
+        r = motor.revisar_desde_cero(self.destino, profundo=True)
+        self.assertEqual(r["faltaban"], 1)
+        self.assertEqual(r["para_copiar"], 1)
+        self.copiar()
+        self.assertTrue(motor.revisar(self.destino, profundo=True).completa)
+
+    def test_una_copia_vieja_sin_origenes_avisa(self):
+        self.archivo("a.jpg", 30000)
+        self.escanear()
+        con = motor.abrir_indice(self.destino)
+        con.execute("DELETE FROM info WHERE clave='origenes'")
+        con.commit()
+        con.close()
+        with self.assertRaises(motor.SinOrigenesGuardados):
+            motor.revisar_desde_cero(self.destino)
+
+
+class TestRevisarDesdeCeroConPermisos(BasePrueba):
+    """El caso que motiva toda la funcion: una carpeta que la primera
+    vez no se pudo leer y despues si."""
+
+    def setUp(self):
+        super().setUp()
+        if os.name == "nt" or os.geteuid() == 0:
+            self.skipTest("los permisos POSIX no aplican aca")
+
+    def test_recupera_lo_que_antes_no_se_pudo_leer(self):
+        self.archivo("visible/ok.jpg", 30000)
+        self.archivo("secreta/importante.jpg", 30000)
+        secreta = os.path.join(self.origen, "secreta")
+
+        os.chmod(secreta, 0o000)
+        try:
+            escaneo = self.escanear()
+            self.copiar()
+        finally:
+            os.chmod(secreta, 0o755)
+
+        self.assertEqual(escaneo.total_archivos, 1)
+        self.assertTrue(escaneo.carpetas_ilegibles)
+
+        # Ahora con permiso: la revision desde cero lo encuentra.
+        r = motor.revisar_desde_cero(self.destino)
+        self.assertEqual(r["aparecieron"], 1)
+        self.assertFalse(r["escaneo"].carpetas_ilegibles,
+                         "el aviso viejo tendria que haberse limpiado")
+        self.copiar()
+        self.assertEqual(self.copiados(),
+                         ["Fotos/importante.jpg", "Fotos/ok.jpg"])
+        self.assertTrue(motor.revisar(self.destino).completa)
 
 
 class TestUtilidades(unittest.TestCase):
