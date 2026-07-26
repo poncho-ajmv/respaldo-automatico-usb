@@ -1069,11 +1069,11 @@ class ResultadoRevision(object):
 
     __slots__ = ("por_categoria", "ok", "faltan", "distintos", "problemas",
                  "bytes_faltantes", "profundo", "sin_huella",
-                 "omitidos", "ilegibles")
+                 "omitidos", "ilegibles", "perdidos")
 
     def __init__(self, por_categoria, ok, faltan, distintos, problemas,
                  bytes_faltantes, profundo, sin_huella,
-                 omitidos=0, ilegibles=()):
+                 omitidos=0, ilegibles=(), perdidos=0):
         self.por_categoria = por_categoria   # [(cat, en_disco, en_copia)]
         self.ok = ok
         self.faltan = faltan
@@ -1086,6 +1086,9 @@ class ResultadoRevision(object):
         # copia tenga todo lo que hay en la computadora.
         self.omitidos = omitidos             # el usuario los excluyo
         self.ilegibles = list(ilegibles)     # el sistema no los dejo leer
+        # Originales que el usuario borro de la computadora despues de
+        # hacer el respaldo. No son un fallo de la copia.
+        self.perdidos = perdidos
 
     @property
     def total_disco(self) -> int:
@@ -1164,7 +1167,7 @@ def revisar(carpeta_destino: str,
     en_disco: Dict[str, int] = {}
     en_copia: Dict[str, int] = {}
     problemas: List[Tuple[str, str, int]] = []
-    ok = faltan = distintos = sin_huella = 0
+    ok = faltan = distintos = sin_huella = perdidos = 0
     bytes_faltantes = 0
 
     for i, (fid, origen, destino, tamano, cat, estado, huella) in \
@@ -1173,10 +1176,21 @@ def revisar(carpeta_destino: str,
         # escrituras a pantalla y el dibujo tarda mas que la revision.
         if progreso and (i % 50 == 0 or i == total):
             progreso(i, total)
+        if estado != "copiado" and not os.path.exists(ruta_larga(origen)):
+            perdidos += 1
+            continue
         en_disco[cat] = en_disco.get(cat, 0) + 1
 
         if estado != "copiado" or not destino \
                 or not os.path.exists(ruta_larga(destino)):
+            # Si el ORIGINAL ya no esta en la computadora, no hay nada
+            # que copiar ni nada roto: el usuario lo borro despues del
+            # respaldo. Contarlo como faltante dejaba la pantalla
+            # diciendo "faltan 9 archivos" para siempre, sin ninguna
+            # opcion capaz de arreglarlo.
+            if not os.path.exists(ruta_larga(origen)):
+                perdidos += 1
+                continue
             faltan += 1
             bytes_faltantes += tamano or 0
             problemas.append(("FALTA", origen, fid))
@@ -1209,7 +1223,7 @@ def revisar(carpeta_destino: str,
                            for c, n in en_disco.items())
     return ResultadoRevision(por_categoria, ok, faltan, distintos, problemas,
                              bytes_faltantes, profundo, sin_huella,
-                             omitidos, ilegibles)
+                             omitidos, ilegibles, perdidos)
 
 
 def recuperar_faltantes(carpeta_destino: str,

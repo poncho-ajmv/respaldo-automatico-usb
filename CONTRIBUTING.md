@@ -11,8 +11,8 @@ a su abuela. Cualquier cambio que agregue una llamada capaz de borrar, mover o
 modificar algo fuera de la carpeta de destino **se rechaza**, por más razonable
 que suene el motivo.
 
-Hay una prueba que audita el código fuente de `motor.py` y falla si aparece una
-(`TestNoTocaElOrigen`, en `pruebas/test_motor.py`). Si tu cambio la hace fallar,
+Hay una prueba que audita el código fuente de `motor.py` **y de `interfaz.py`**
+y falla si aparece una (`TestNoTocaElOrigen`, en `pruebas/test_motor.py`). Si tu cambio la hace fallar,
 el problema es el cambio, no la prueba.
 
 Las dos únicas excepciones, ambas dentro de la carpeta de destino y sobre
@@ -26,7 +26,7 @@ copiarse bien.
 python3 -m unittest discover pruebas -v
 ```
 
-Las 91 pruebas tienen que pasar. Si arreglás un bug, sumá una prueba que falle
+Las 98 pruebas tienen que pasar. Si arreglás un bug, sumá una prueba que falle
 sin tu arreglo: así nadie lo vuelve a romper dentro de un año.
 
 ## El estilo de la casa

@@ -26,6 +26,20 @@ import textos  # noqa: E402
 MARCADORES = re.compile(r"%[-+ #0]*[\d.]*[a-zA-Z]")
 
 
+def literales_de_motor():
+    """Textos que nacen en motor.py y se traducen al mostrarlos.
+
+    Son los mensajes de las excepciones y los motivos de error: viajan
+    como dato hasta la interfaz, que los pasa por t(str(e)). Como no
+    aparecen escritos dentro de un t("..."), hay que buscarlos aparte
+    para que no figuren como traducciones sin usar.
+    """
+    with open(os.path.join(SISTEMA, "motor.py"), encoding="utf-8") as f:
+        arbol = ast.parse(f.read())
+    return {n.value for n in ast.walk(arbol)
+            if isinstance(n, ast.Constant) and isinstance(n.value, str)}
+
+
 def textos_envueltos():
     """Todas las frases que el programa pasa por t()."""
     encontrados = []
@@ -73,7 +87,7 @@ class TestTraducciones(unittest.TestCase):
     def test_no_sobran_entradas_sin_usar(self):
         """Una entrada que ya no usa nadie es una que quedó vieja y
         confunde al que traduce el próximo idioma."""
-        usados = {v for _a, _l, v in self.envueltos}
+        usados = {v for _a, _l, v in self.envueltos} | literales_de_motor()
         # Los textos de motor.py que se muestran tal cual y los nombres
         # de estado no pasan por t(); se listan aparte.
         # La unica excepcion: la etiqueta bilingue del menu, que tiene
@@ -164,6 +178,61 @@ class TestIdioma(unittest.TestCase):
             if codigo != textos.CASTELLANO:
                 self.assertIn(codigo, textos.TRADUCCIONES,
                               "el idioma %s no tiene traducciones" % codigo)
+
+    def test_el_idioma_guardado_se_lee_al_arrancar(self):
+        """El hueco por el que se colo el peor bug del proyecto.
+
+        Al cambiar la forma de IDIOMAS, _leer_guardado() quedo
+        desempaquetando tres valores de una tupla de dos. Como el
+        archivo solo existe DESPUES de que alguien cambia el idioma,
+        ninguna prueba lo tocaba: elegir ingles y volver a abrir el
+        programa lo dejaba muerto para siempre, y encima el manejador
+        de errores se caia con el mismo error.
+        """
+        ruta = os.path.join(SISTEMA, textos.ARCHIVO_IDIOMA)
+        previo = None
+        if os.path.exists(ruta):
+            with open(ruta, encoding="utf-8") as f:
+                previo = f.read()
+        try:
+            for codigo, _nombre in textos.IDIOMAS:
+                with open(ruta, "w", encoding="utf-8") as f:
+                    f.write(codigo)
+                textos._idioma = None
+                self.assertEqual(textos.idioma(), codigo)
+        finally:
+            os.remove(ruta)
+            if previo is not None:
+                with open(ruta, "w", encoding="utf-8") as f:
+                    f.write(previo)
+            textos._idioma = None
+
+    def test_un_archivo_de_idioma_roto_no_rompe_el_programa(self):
+        ruta = os.path.join(SISTEMA, textos.ARCHIVO_IDIOMA)
+        try:
+            for basura in ("", "klingon", "\x00\x01binario", "es\nen"):
+                with open(ruta, "w", encoding="utf-8") as f:
+                    f.write(basura)
+                textos._idioma = None
+                self.assertIn(textos.idioma(), textos.codigos(),
+                              "con %r no eligio un idioma valido" % basura)
+                self.assertTrue(textos.t("¿Arrancamos?"))
+        finally:
+            if os.path.exists(ruta):
+                os.remove(ruta)
+            textos._idioma = None
+
+    def test_ni_t_ni_idioma_pueden_lanzar_una_excepcion(self):
+        """Las usa el manejador de errores del programa: si fallan, el
+        usuario ve la ventana cerrarse sola."""
+        original = textos.TRADUCCIONES
+        try:
+            textos.TRADUCCIONES = None      # lo peor que puede pasar
+            textos._idioma = "en"
+            self.assertEqual(textos.t("¿Arrancamos?"), "¿Arrancamos?")
+        finally:
+            textos.TRADUCCIONES = original
+            textos._idioma = None
 
     def test_no_hay_claves_repetidas_en_el_diccionario(self):
         """Python se queda con la ultima y no avisa: el dia que las dos

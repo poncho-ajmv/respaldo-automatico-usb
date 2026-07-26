@@ -118,7 +118,8 @@ def banner() -> None:
     print(C.CYAN + C.B + LOGO + C.R)
     centrar("D O C U M E N T O S", C.CYAN + C.B)
     print()
-    centrar("Copia de seguridad portatil  ·  por poncho_ajmv", C.GRIS)
+    centrar(t("Copia de seguridad portatil") + "  ·  "
+            + t("por") + " poncho_ajmv", C.GRIS)
     linea("=")
     centrar(t("MODO SOLO COPIA: nunca borra ni mueve tus archivos"), C.VERDE)
     linea("-")

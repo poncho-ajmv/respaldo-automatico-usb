@@ -163,6 +163,27 @@ QUE BUSCA (75 tipos de archivo):
 
   [7] Ayuda
 
+  [8] Configuracion
+      Por ahora, el idioma de la pantalla.
+
+  [0] Salir
+
+
+----------------------------------------------------------------
+  EL PROGRAMA HABLA DOS IDIOMAS
+----------------------------------------------------------------
+
+  Arranca en el idioma de la computadora: si Windows esta en
+  ingles, el programa aparece en ingles.
+
+  Se cambia cuando quieras desde la opcion [8], que en el menu
+  dice "Idioma / Language" en los dos idiomas justamente para
+  que la encuentre alguien que no lee castellano. La eleccion
+  queda guardada en la USB y se recuerda la proxima vez.
+
+  Las preguntas de si o no muestran SIEMPRE [y/n], en cualquier
+  idioma. Escribi  y  para si,  o  n  para no.
+
 
 ----------------------------------------------------------------
   REVISAR QUE NO FALTE NADA
@@ -199,6 +220,14 @@ QUE BUSCA (75 tipos de archivo):
      [4] Volver a revisar y comparar de nuevo.
          Mira la copia otra vez y muestra el resultado
          actualizado. Son segundos: no revisa el disco.
+
+     [5] Ver donde quedo el REPORTE.txt.
+
+  Si borraste archivos de la computadora DESPUES de hacer el
+  respaldo, el programa no los cuenta como faltantes: no hay
+  nada que copiar. Te avisa cuantos son y la copia de esos
+  archivos se queda donde esta, que es justamente para lo que
+  sirve un respaldo.
 
   Cuando copia, el programa saca una "huella digital" de cada
   archivo. Eso le permite despues comprobar que la copia no se

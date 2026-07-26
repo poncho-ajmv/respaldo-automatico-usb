@@ -29,7 +29,8 @@ Publicado bajo GNU General Public License v2.0 (ver LICENSE).
 import os
 from typing import Dict, Optional
 
-__all__ = ["t", "idioma", "poner_idioma", "IDIOMAS", "nombre_del_idioma"]
+__all__ = ["t", "idioma", "poner_idioma", "IDIOMAS", "codigos",
+           "nombre_del_idioma", "idioma_del_sistema"]
 
 CASTELLANO = "es"
 INGLES_COD = "en"
@@ -553,15 +554,28 @@ INGLES = {
     "Detectado del sistema": "Detected from the system",
 
     # --- Errores ---
-    "Ocurrió un error inesperado:": "Something unexpected went wrong:",
-    "El detalle quedó en:": "The detail was saved in:",
-    "Si te vuelve a pasar, adjuntá ese archivo en":
-        "If it happens again, attach that file at",
     "Escribi  y  para si,  o  n  para no.":
         "Type  y  for yes,  or  n  for no.",
     "Opcion no valida. Escribe una de: %s":
         "Not a valid option. Type one of: %s",
     "revisando": "checking",
+    "Copia de seguridad portatil": "Portable backup",
+    "por": "by",
+    # mensajes que nacen en motor.py y se muestran tal cual
+    "esta copia no anoto de que discos salio":
+        "this copy did not record which disks it came from",
+    "ahi ya hay una copia con archivos y no se puede pisar":
+        "there is already a copy with files there and it cannot be overwritten",
+    "el disco de destino se lleno": "the destination disk filled up",
+    "sin permiso para leerlo": "no permission to read it",
+    "sin permiso para leerla": "no permission to read it",
+    "el archivo ya no esta (lo borraron o movieron)":
+        "the file is gone (deleted or moved)",
+    "la ruta es demasiado larga": "the path is too long",
+    "%d archivos ya no están en la computadora":
+        "%d files are no longer on the computer",
+    "(los borraste después del respaldo, no falta nada)":
+        "(you deleted them after the backup, nothing is missing)",
     "   (%s libres)": "   (%s free)",
     "\n\n  Saliendo...\n": "\n\n  Quitting...\n",
     "    ... y %d más.": "    ... and %d more.",
@@ -580,15 +594,28 @@ TRADUCCIONES: Dict[str, Dict[str, str]] = {INGLES_COD: INGLES}
 #  Idioma actual
 # ------------------------------------------------------------------
 
+def codigos() -> list:
+    """Los codigos de idioma disponibles."""
+    return [codigo for codigo, _nombre in IDIOMAS]
+
+
 def _leer_guardado() -> Optional[str]:
+    """El idioma que el usuario eligio la vez pasada, si lo eligio.
+
+    Todo esto va dentro de un except amplio a proposito. Este archivo
+    vive en la USB y lo lee el programa ANTES de dibujar la primera
+    pantalla: si acá saltara una excepcion, el programa no arrancaria
+    nunca mas y la persona se quedaria con un pendrive muerto sin
+    ninguna pista de por que. Pase lo que pase, se sigue en castellano.
+    """
     try:
         ruta = os.path.join(_carpeta, ARCHIVO_IDIOMA)
         if os.path.exists(ruta):
             with open(ruta, "r", encoding="utf-8", errors="ignore") as f:
                 cod = f.read().strip().lower()
-            if cod in [c for c, _n, _i in IDIOMAS]:
+            if cod in codigos():
                 return cod
-    except OSError:
+    except Exception:
         pass
     return None
 
@@ -628,10 +655,18 @@ def idioma_del_sistema() -> str:
 
 
 def idioma() -> str:
-    """El idioma en uso. La primera vez lo resuelve y lo recuerda."""
+    """El idioma en uso. La primera vez lo resuelve y lo recuerda.
+
+    No puede fallar nunca: la llama hasta el manejador de errores del
+    programa, y un manejador de errores que se cae con el error no
+    sirve para nada.
+    """
     global _idioma
     if _idioma is None:
-        _idioma = _leer_guardado() or idioma_del_sistema()
+        try:
+            _idioma = _leer_guardado() or idioma_del_sistema()
+        except Exception:
+            _idioma = CASTELLANO
     return _idioma
 
 
@@ -664,12 +699,15 @@ def nombre_del_idioma(codigo: str) -> str:
 def t(texto: str) -> str:
     """Traduce un texto al idioma en uso.
 
-    Si el idioma es castellano, o si falta la traduccion, devuelve el
-    texto tal cual. Nunca falla ni deja la pantalla vacia.
+    Si el idioma es castellano, si falta la traduccion, o si pasa
+    cualquier otra cosa, devuelve el texto tal cual. Esta funcion no
+    puede fallar: la usa cada linea que el programa imprime, incluido
+    el mensaje de error final.
     """
     if not texto:
         return texto
-    tabla = TRADUCCIONES.get(idioma())
-    if not tabla:
+    try:
+        tabla = TRADUCCIONES.get(idioma())
+        return tabla.get(texto, texto) if tabla else texto
+    except Exception:
         return texto
-    return tabla.get(texto, texto)

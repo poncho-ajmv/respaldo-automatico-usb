@@ -28,7 +28,12 @@ jobs:
           python-version: ${{ matrix.python }}
 
       - name: Comprobar que todo compila
-        run: python -m compileall -q sistema pruebas
+        # Solo el codigo propio: sistema/python es CPython embebido y
+        # usa sintaxis mas nueva que la de la matriz.
+        run: >
+          python -m compileall -q
+          sistema/motor.py sistema/consola.py
+          sistema/interfaz.py sistema/textos.py pruebas
 
       - name: Correr las pruebas
         run: python -m unittest discover pruebas -v

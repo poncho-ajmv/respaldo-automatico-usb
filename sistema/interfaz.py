@@ -330,7 +330,7 @@ def mostrar_carpetas_ilegibles(escaneo) -> None:
     print()
     for ruta, motivo in escaneo.carpetas_ilegibles[:8]:
         ui.gris("  %s" % ruta[:60])
-        ui.gris("     %s" % motivo)
+        ui.gris("     %s" % t(motivo))
     if n > 8:
         ui.gris(t("  ... y %d carpeta(s) más. La lista completa queda en el REPORTE.") % (n - 8))
     print()
@@ -362,11 +362,16 @@ def flujo(origenes, solo_revisar=False, automatico=False):
             return
 
     try:
-        return _flujo_interno(origenes, destino, solo_revisar, automatico)
+        resultado = _flujo_interno(origenes, destino, solo_revisar, automatico)
+        # Si se cancelo antes de copiar nada, no dejamos una carpeta
+        # SEGURIDAD vacia dando vueltas en el Escritorio de la persona.
+        if not solo_revisar:
+            motor.descartar_destino_vacio(destino)
+        return resultado
     except motor.DestinoNoEscribible as e:
         print()
         ui.error(t("No se puede guardar la copia ahí."))
-        print("  %s" % e)
+        print("  %s" % t(str(e)))
         print()
         ui.gris(t("Si es un pendrive, fijate que no tenga la pestañita de"))
         ui.gris(t("proteccion contra escritura puesta. Si no, probá con otra"))
@@ -569,7 +574,7 @@ def mudar_destino(destino_viejo):
     except motor.DestinoNoEscribible as e:
         print()
         ui.error(t("Ahí tampoco se puede escribir."))
-        print("  %s" % e)
+        print("  %s" % t(str(e)))
         ui.pausa()
         return None
 
@@ -822,7 +827,7 @@ def mostrar_por_que_falta(revision) -> None:
                  % len(revision.ilegibles))
         ui.error(t("que no se puede afirmar que esté todo:"))
         for ruta, motivo in revision.ilegibles[:5]:
-            ui.gris("    %s  (%s)" % (ui.ruta_corta(ruta, 46), motivo))
+            ui.gris("    %s  (%s)" % (ui.ruta_corta(ruta, 46), t(motivo)))
         if len(revision.ilegibles) > 5:
             ui.gris(t("    ... y %d más.") % (len(revision.ilegibles) - 5))
         print()
@@ -838,6 +843,12 @@ def mostrar_por_que_falta(revision) -> None:
         print()
         ui.aviso(t("Además vos elegiste no copiar %d archivos.")
                  % revision.omitidos)
+
+    if revision.perdidos:
+        print()
+        ui.gris(t("%d archivos ya no están en la computadora")
+                % revision.perdidos)
+        ui.gris(t("(los borraste después del respaldo, no falta nada)"))
 
 
 def menu_que_hacer(destino, revision):
@@ -999,7 +1010,7 @@ def pantalla_revision_desde_cero(destino):
             progreso_revision=mostrar_progreso_revision)
     except motor.SinOrigenesGuardados as e:
         print()
-        ui.aviso(str(e))
+        ui.aviso(t(str(e)))
         ui.pausa()
         return "salir"
     except KeyboardInterrupt:
@@ -1102,7 +1113,7 @@ def continuar_anterior():
     except motor.DestinoNoEscribible as e:
         print()
         ui.error(t("No se puede escribir en esa copia."))
-        print("  %s" % e)
+        print("  %s" % t(str(e)))
         ui.pausa()
 
 
@@ -1116,7 +1127,7 @@ def revisar_que_no_falte_nada():
     except motor.DestinoNoEscribible as e:
         print()
         ui.error(t("No se puede escribir en esa copia."))
-        print("  %s" % e)
+        print("  %s" % t(str(e)))
         ui.pausa()
 
 
@@ -1308,20 +1319,24 @@ if __name__ == "__main__":
     except KeyboardInterrupt:
         print(t("\n\n  Saliendo...\n"))
     except Exception as e:                        # noqa: BLE001
+        # De acá para abajo no se usa t() ni nada que pueda fallar:
+        # un manejador de errores que se cae con el error deja al
+        # usuario mirando una ventana que se cierra sola.
         print()
-        ui.error(t("Ocurrió un error inesperado:"))
+        print("  Ocurrió un error inesperado / Unexpected error:")
         print("  %s: %s" % (type(e).__name__, e))
         print()
         # El detalle completo va a un archivo: sin numero de linea, un
         # reporte de error no sirve para arreglar nada.
         donde = guardar_detalle_del_error()
         if donde:
-            ui.gris(t("El detalle quedó en:"))
-            print("  " + C.CYAN + donde + C.R)
-            print()
-        ui.gris(t("Si te vuelve a pasar, adjuntá ese archivo en"))
-        ui.gris("https://github.com/poncho-ajmv/seguridad-documentos/issues")
+            print("  El detalle quedó en / Details saved in:")
+            print("  " + donde)
+        print()
+        print("  Si te vuelve a pasar, adjuntá ese archivo en / If it")
+        print("  happens again, attach that file at:")
+        print("  https://github.com/poncho-ajmv/seguridad-documentos/issues")
         try:
-            input("\n  Presiona ENTER para cerrar...")
+            input("\n  Presiona ENTER para cerrar / Press ENTER to close...")
         except Exception:
             pass

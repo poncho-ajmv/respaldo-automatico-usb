@@ -1049,6 +1049,64 @@ class TestPreguntaSiNo(unittest.TestCase):
         self.assertFalse(self.consola.si_no("¿?"))
 
 
+class TestOriginalesBorrados(BasePrueba):
+    """Si el usuario borra un original DESPUÉS del respaldo, no falta
+    nada: ya no hay qué copiar."""
+
+    def test_si_ya_estaba_copiado_no_pasa_nada(self):
+        """El original desapareció pero la copia está: es exactamente
+        para lo que sirve el programa."""
+        self.archivo("a.jpg", 30000)
+        self.escanear()
+        self.copiar()
+        os.remove(os.path.join(self.origen, "a.jpg"))
+        r = motor.revisar(self.destino)
+        self.assertTrue(r.completa)
+        self.assertEqual(r.faltan, 0)
+
+    def test_un_pendiente_sin_original_no_es_un_faltante(self):
+        """Se escaneó, el usuario borró el archivo antes de que se
+        copiara. No hay nada que copiar ni nada roto."""
+        self.archivo("a.jpg", 30000)
+        self.archivo("b.jpg", 30000)
+        self.escanear()
+        os.remove(os.path.join(self.origen, "a.jpg"))
+        self.copiar()               # a.jpg da error, b.jpg se copia
+
+        r = motor.revisar(self.destino)
+        self.assertEqual(r.perdidos, 1)
+        self.assertEqual(r.faltan, 0)
+        self.assertTrue(r.sin_fallas,
+                        "un original borrado no es un fallo de la copia")
+
+    def test_revisar_desde_cero_no_se_queda_en_un_bucle(self):
+        """Antes decía 'faltan N' para siempre y ninguna opción del
+        menú podía arreglarlo: se volvían a poner en la cola, fallaban
+        al copiar, y vuelta a empezar."""
+        for i in range(5):
+            self.archivo("f%d.jpg" % i, 30000)
+        self.escanear()
+        self.copiar()
+        for i in range(3):
+            os.remove(os.path.join(self.origen, "f%d.jpg" % i))
+
+        for vuelta in range(3):
+            r = motor.revisar_desde_cero(self.destino)
+            self.assertEqual(r["para_copiar"], 0,
+                             "vuelta %d: sigue queriendo copiar lo que "
+                             "ya no existe" % vuelta)
+            self.assertEqual(r["faltaban"], 0)
+
+    def test_la_copia_de_lo_borrado_se_conserva(self):
+        """Es justamente para lo que sirve un respaldo."""
+        self.archivo("importante.pdf", 30000)
+        self.escanear()
+        self.copiar()
+        os.remove(os.path.join(self.origen, "importante.pdf"))
+        motor.revisar_desde_cero(self.destino)
+        self.assertIn("Documentos/importante.pdf", self.copiados())
+
+
 class TestUtilidades(unittest.TestCase):
 
     def test_humano(self):
