@@ -18,6 +18,8 @@ Publicado bajo GNU General Public License v2.0 (ver LICENSE).
 import os
 import re
 import sys
+
+from textos import t
 from typing import Optional, Sequence
 
 _SIN_COLOR = re.compile(r"\033\[[0-9;]*m")
@@ -118,7 +120,7 @@ def banner() -> None:
     print()
     centrar("Copia de seguridad portatil  ·  por poncho_ajmv", C.GRIS)
     linea("=")
-    centrar("MODO SOLO COPIA: nunca borra ni mueve tus archivos", C.VERDE)
+    centrar(t("MODO SOLO COPIA: nunca borra ni mueve tus archivos"), C.VERDE)
     linea("-")
     print()
 
@@ -192,9 +194,10 @@ def rellenar(texto: str, ancho: int) -> str:
 #  Preguntas
 # ------------------------------------------------------------------
 
-def pausa(msg: str = "Presiona ENTER para continuar...") -> None:
+def pausa(msg: Optional[str] = None) -> None:
     try:
-        input("\n  " + C.GRIS + msg + C.R)
+        input("\n  " + C.GRIS + (msg or t("Presiona ENTER para continuar..."))
+              + C.R)
     except (EOFError, KeyboardInterrupt):
         pass
 
@@ -216,19 +219,27 @@ def preguntar(msg: str,
             return defecto
         if opciones is None or r in opciones:
             return r
-        error("Opcion no valida. Escribe una de: %s" % ", ".join(opciones))
+        error(t("Opcion no valida. Escribe una de: %s") % ", ".join(opciones))
 
 
 def si_no(msg: str, defecto: str = "y") -> bool:
-    """Pregunta de si o no.
+    """Pregunta de si o no. Unicamente y o n.
 
-    En pantalla dice siempre [y/n], que es lo que la gente ya vio mil
-    veces en cualquier programa. Pero se acepta igual la "s" de si,
-    porque el resto del programa esta en castellano y mas de uno la va
-    a escribir sin pensar.
+    Cualquier otra cosa NO se interpreta como un no: se vuelve a
+    preguntar. Alguien que lee todo el programa en castellano puede
+    escribir "s" sin pensar, y tomar eso como un "no" en silencio seria
+    una trampa: podria cancelar una copia que la persona queria hacer.
     """
-    r = preguntar(msg + C.GRIS + " [y/n]" + C.R, None, defecto)
-    return bool(r) and r.strip()[:1].lower() in ("y", "s")
+    while True:
+        r = preguntar(msg + C.GRIS + " [y/n]" + C.R, None, defecto)
+        if r is None:
+            return False
+        r = r.strip().lower()
+        if r in ("y", "yes"):
+            return True
+        if r in ("n", "no"):
+            return False
+        error(t("Escribi  y  para si,  o  n  para no."))
 
 
 def pedir_ruta(msg: str) -> Optional[str]:
@@ -240,7 +251,7 @@ def pedir_ruta(msg: str) -> Optional[str]:
     r = r.strip().strip('"').strip("'").rstrip()
     if not os.path.isdir(r):
         print()
-        error("Esa carpeta no existe o no se puede abrir.")
+        error(t("Esa carpeta no existe o no se puede abrir."))
         pausa()
         return None
     return r

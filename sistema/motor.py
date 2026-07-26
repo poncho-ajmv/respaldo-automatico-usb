@@ -35,13 +35,14 @@ __all__ = [
     "escanear", "copiar", "escribir_reporte", "totales_pendientes",
     "revisar", "revisar_desde_cero", "recuperar_faltantes",
     "origenes_guardados", "omitir_categorias", "reintentar_errores",
-    "clonar_indice", "indice_vacio",
+    "clonar_indice", "indice_vacio", "devolver_omitidos",
+    "descartar_destino_vacio",
     "carpetas_ilegibles", "estado_copia", "copias_anteriores",
     "carpetas_personales", "carpeta_conocida", "discos_disponibles",
     "espacio_libre", "humano",
 ]
 
-VERSION = "2.1"
+VERSION = "2.2"
 
 NOMBRE_INDICE = "_indice_copia.db"
 SUFIJO_PARCIAL = ".enproceso"     # marca de copia a medias
@@ -516,6 +517,10 @@ def clonar_indice(destino_viejo: str, destino_nuevo: str) -> None:
     modo WAL deja parte de los datos en archivos aparte y copiar solo
     el .db daria una base incompleta.
     """
+    if os.path.exists(os.path.join(destino_nuevo, NOMBRE_INDICE)) \
+            and not indice_vacio(destino_nuevo):
+        raise DestinoNoEscribible(
+            "ahi ya hay una copia con archivos y no se puede pisar")
     viejo = abrir_indice(destino_viejo)
     nuevo = abrir_indice(destino_nuevo)
     try:
@@ -548,6 +553,45 @@ def totales_pendientes(carpeta_destino: str) -> Tuple[int, int]:
         "WHERE estado='pendiente'").fetchone()
     con.close()
     return n, (b or 0)
+
+
+def devolver_omitidos(carpeta_destino: str) -> int:
+    """Devuelve a la cola lo que se habia excluido a mano.
+
+    Hace falta para poder cambiar de opinion sobre que tipos copiar:
+    sin esto, elegir dos veces iba restando hasta dejar cero archivos.
+    """
+    con = abrir_indice(carpeta_destino)
+    n = con.execute("UPDATE archivos SET estado='pendiente' "
+                    "WHERE estado='omitido'").rowcount
+    con.commit()
+    con.close()
+    return n
+
+
+def descartar_destino_vacio(carpeta_destino: str) -> bool:
+    """Saca la carpeta de respaldo que quedo sin usar al mudarse.
+
+    Solo borra el indice que creo este mismo programa, y despues usa
+    os.rmdir, que por definicion falla si adentro quedo cualquier otra
+    cosa. Es decir: es imposible que se lleve por delante un archivo
+    del usuario, aunque se la llame con la carpeta equivocada.
+    """
+    try:
+        if not indice_vacio(carpeta_destino):
+            return False
+        for nombre in os.listdir(carpeta_destino):
+            if not nombre.startswith(NOMBRE_INDICE):
+                return False
+        for nombre in os.listdir(carpeta_destino):
+            os.remove(os.path.join(carpeta_destino, nombre))
+        os.rmdir(carpeta_destino)
+        padre = os.path.dirname(carpeta_destino)
+        if os.path.isdir(padre) and not os.listdir(padre):
+            os.rmdir(padre)
+        return True
+    except OSError:
+        return False
 
 
 def reintentar_errores(carpeta_destino: str) -> int:
@@ -1104,14 +1148,18 @@ def revisar(carpeta_destino: str,
                         trabajo que hacia la version anterior.
     """
     con = abrir_indice(carpeta_destino)
+    # Se recorre el cursor en vez de traer todo con fetchall(): con
+    # medio millon de archivos eso eran mas de 100 MB de golpe, y estas
+    # computadoras suelen tener 2 GB en total.
+    total = con.execute(
+        "SELECT COUNT(*) FROM archivos WHERE estado != 'omitido'").fetchone()[0]
     filas = con.execute(
         "SELECT id, ruta, destino, tamano, categoria, estado, huella "
-        "FROM archivos WHERE estado != 'omitido' ORDER BY id").fetchall()
+        "FROM archivos WHERE estado != 'omitido' ORDER BY id")
     omitidos = con.execute(
         "SELECT COUNT(*) FROM archivos WHERE estado='omitido'").fetchone()[0]
     ilegibles = con.execute(
         "SELECT ruta, motivo FROM omisiones ORDER BY id").fetchall()
-    con.close()
 
     en_disco: Dict[str, int] = {}
     en_copia: Dict[str, int] = {}
@@ -1119,7 +1167,6 @@ def revisar(carpeta_destino: str,
     ok = faltan = distintos = sin_huella = 0
     bytes_faltantes = 0
 
-    total = len(filas)
     for i, (fid, origen, destino, tamano, cat, estado, huella) in \
             enumerate(filas, 1):
         # Sin el modulo, con 200.000 archivos esto son 200.000
@@ -1157,6 +1204,7 @@ def revisar(carpeta_destino: str,
             bytes_faltantes += tamano or 0
             problemas.append(("DIFERENTE", origen, fid))
 
+    con.close()
     por_categoria = sorted((c, n, en_copia.get(c, 0))
                            for c, n in en_disco.items())
     return ResultadoRevision(por_categoria, ok, faltan, distintos, problemas,
@@ -1265,7 +1313,15 @@ def revisar_desde_cero(carpeta_destino: str,
 
     revision = revisar(carpeta_destino, profundo=profundo,
                        progreso=progreso_revision)
-    faltaban = recuperar_faltantes(carpeta_destino, revision.problemas)
+    devueltos = recuperar_faltantes(carpeta_destino, revision.problemas)
+
+    # Los aparecidos y los cambiados ya vienen contados adentro de
+    # "devueltos", porque revisar() los ve como pendientes y los marca
+    # FALTA. Si no se restan, la pantalla muestra dos o tres problemas
+    # donde hay uno solo, y los numeros de un programa de respaldo
+    # tienen que ser exactos.
+    aparecieron = despues - antes
+    faltaban = max(0, devueltos - aparecieron - escaneo.actualizados)
 
     con = abrir_indice(carpeta_destino)
     pendientes, bytes_pend = con.execute(
@@ -1275,7 +1331,7 @@ def revisar_desde_cero(carpeta_destino: str,
 
     return {
         "ya_bien": revision.ok,
-        "aparecieron": despues - antes,
+        "aparecieron": aparecieron,
         "cambiaron": escaneo.actualizados,
         "faltaban": faltaban,
         "para_copiar": pendientes,

@@ -25,7 +25,8 @@ import unittest
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(
     os.path.abspath(__file__))), "sistema"))
 
-import motor  # noqa: E402
+import motor      # noqa: E402
+import interfaz   # noqa: E402
 
 
 def escribir(ruta, tamano):
@@ -114,22 +115,55 @@ class TestNoTocaElOrigen(BasePrueba):
                 self.assertEqual(f.read(), contenido)
 
     def test_no_existe_ninguna_funcion_de_borrado_del_origen(self):
-        with open(motor.__file__, encoding="utf-8") as f:
-            fuente = f.read()
-        # Las unicas escrituras destructivas permitidas viven en el
-        # destino: os.remove de los ".enproceso" y os.replace del
-        # provisorio al definitivo. Nada mas.
-        for peligrosa in ("shutil.move(", "shutil.rmtree(", "os.unlink(",
-                          "os.rmdir(", "os.removedirs(", "os.truncate(",
-                          "shutil.copytree(", "os.chmod(", "os.utime("):
-            self.assertNotIn(peligrosa, fuente,
-                             "motor.py no deberia poder borrar ni modificar")
-        self.assertEqual(fuente.count("os.remove("), 2,
-                         "aparecio un borrado nuevo: revisa que sea solo "
-                         "sobre archivos .enproceso del destino")
-        self.assertEqual(fuente.count("os.replace("), 1,
-                         "aparecio un os.replace nuevo: revisa que sea solo "
-                         "sobre el archivo provisorio del destino")
+        """Audita el código fuente, no el comportamiento.
+
+        OJO: esta lista de nombres prohibidos NO es exhaustiva. Hay
+        funciones que borran o modifican por dentro sin nombrarlo
+        (shutil.copystat llama a chmod y utime, por ejemplo). Es una
+        red de seguridad contra el descuido, no una demostración.
+        """
+        # Se auditan los DOS archivos que tocan el disco. Antes solo se
+        # miraba motor.py, y el único borrado sobre una carpeta elegida
+        # por el usuario estaba justamente en interfaz.py.
+        cuentas = {}
+        for modulo in (motor, interfaz):
+            with open(modulo.__file__, encoding="utf-8") as f:
+                fuente = f.read()
+            for peligrosa in ("shutil.move(", "os.unlink(", "os.removedirs(",
+                              "os.truncate(", "shutil.copytree(",
+                              "os.chmod(", "os.utime("):
+                self.assertNotIn(peligrosa, fuente,
+                                 "%s no deberia poder borrar ni modificar"
+                                 % os.path.basename(modulo.__file__))
+            cuentas[modulo.__name__] = {
+                nombre: fuente.count(nombre)
+                for nombre in ("os.remove(", "os.rmdir(", "os.replace(",
+                               "shutil.rmtree(")}
+
+        # Cada número de acá abajo corresponde a un lugar concreto y
+        # revisado. Si sube, hay que mirar el lugar nuevo antes de
+        # cambiar el número.
+        self.assertEqual(cuentas["motor"], {
+            "os.remove(": 3,      # .enproceso, y el indice al descartar
+            "os.rmdir(": 2,       # solo carpetas vacias, al mudarse
+            "os.replace(": 1,     # el provisorio pasa a definitivo
+            "shutil.rmtree(": 0,  # nunca: rmtree no distingue
+        }, "cambiaron los borrados de motor.py")
+        self.assertEqual(cuentas["interfaz"], {
+            "os.remove(": 1,      # _perfil.txt, dentro de la USB
+            "os.rmdir(": 0,
+            "os.replace(": 0,
+            "shutil.rmtree(": 1,  # la carpeta temporal del modo revisar
+        }, "cambiaron los borrados de interfaz.py")
+
+    def test_el_unico_rmtree_es_sobre_una_carpeta_temporal(self):
+        with open(interfaz.__file__, encoding="utf-8") as f:
+            lineas = f.read().split("\n")
+        usos = [i for i, l in enumerate(lineas) if "shutil.rmtree(" in l]
+        self.assertEqual(len(usos), 1)
+        vecindario = "\n".join(lineas[max(0, usos[0] - 12):usos[0] + 1])
+        self.assertIn("temporal", vecindario,
+                      "el rmtree tiene que ser sobre el tempfile.mkdtemp")
 
 
 class TestNombresRepetidos(BasePrueba):
@@ -955,41 +989,64 @@ class TestCambiarDeDestino(BasePrueba):
 
 
 class TestPreguntaSiNo(unittest.TestCase):
-    """Se muestra [y/n] pero se sigue aceptando la s de si."""
+    """Solo y o n, en cualquier idioma. Nunca s/n."""
 
     def setUp(self):
         sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(
             os.path.abspath(__file__))), "sistema"))
         import consola
         self.consola = consola
-        self.original = consola.preguntar
+        self.original_preguntar = consola.preguntar
+        self.original_error = consola.error
+        self.errores = []
+        consola.error = lambda txt: self.errores.append(txt)
 
     def tearDown(self):
-        self.consola.preguntar = self.original
+        self.consola.preguntar = self.original_preguntar
+        self.consola.error = self.original_error
 
-    def _responde(self, valor):
+    def _guion(self, *valores):
+        """Responde una cosa distinta en cada pregunta."""
         self.mostrado = []
+        cola = list(valores)
 
         def falso(msg, opciones=None, defecto=None):
             self.mostrado.append(msg)
-            return valor
+            return cola.pop(0) if cola else "n"
         self.consola.preguntar = falso
 
-    def test_muestra_y_n(self):
-        self._responde("y")
+    def test_muestra_y_n_y_nunca_s_n(self):
+        self._guion("y")
         self.consola.si_no("¿Seguimos?")
         self.assertIn("[y/n]", self.mostrado[0])
         self.assertNotIn("[s/n]", self.mostrado[0])
 
-    def test_acepta_las_dos_formas_de_decir_que_si(self):
-        for valor in ("y", "Y", "s", "S", "si", "yes", "Sí"):
-            self._responde(valor)
+    def test_acepta_la_y(self):
+        for valor in ("y", "Y", " y ", "yes", "YES"):
+            self._guion(valor)
             self.assertTrue(self.consola.si_no("¿?"), "rechazo %r" % valor)
 
-    def test_rechaza_el_no(self):
-        for valor in ("n", "N", "no", "", "cualquiera"):
-            self._responde(valor)
-            self.assertFalse(self.consola.si_no("¿?"), "acepto %r" % valor)
+    def test_acepta_la_n(self):
+        for valor in ("n", "N", "no", "NO"):
+            self._guion(valor)
+            self.assertFalse(self.consola.si_no("¿?"), "no acepto %r" % valor)
+
+    def test_la_s_no_vale_pero_no_se_toma_como_un_no(self):
+        # Lo importante: tomar la "s" como un no en silencio cancelaria
+        # una copia que la persona queria hacer. Se vuelve a preguntar.
+        self._guion("s", "y")
+        self.assertTrue(self.consola.si_no("¿Empezamos?"))
+        self.assertEqual(len(self.mostrado), 2, "no volvio a preguntar")
+        self.assertTrue(self.errores, "no aviso que la s no vale")
+
+    def test_cualquier_cosa_vuelve_a_preguntar(self):
+        self._guion("dale", "obvio", "n")
+        self.assertFalse(self.consola.si_no("¿?"))
+        self.assertEqual(len(self.mostrado), 3)
+
+    def test_ctrl_c_es_que_no(self):
+        self._guion(None)
+        self.assertFalse(self.consola.si_no("¿?"))
 
 
 class TestUtilidades(unittest.TestCase):

@@ -26,14 +26,15 @@ copiarse bien.
 python3 -m unittest discover pruebas -v
 ```
 
-Las 66 pruebas tienen que pasar. Si arreglás un bug, sumá una prueba que falle
+Las 91 pruebas tienen que pasar. Si arreglás un bug, sumá una prueba que falle
 sin tu arreglo: así nadie lo vuelve a romper dentro de un año.
 
 ## El estilo de la casa
 
-- **Todo en español**: código, comentarios, mensajes, nombres de variables y de
-  funciones. El programa lo usa gente que no habla inglés y lo mantiene alguien
-  que piensa en español.
+- **El código, en español**: comentarios, nombres de variables y de funciones.
+  Lo mantiene alguien que piensa en español.
+- **Los textos de pantalla se escriben en español y se envuelven en `t()`**, que
+  los traduce. La traducción vive en `sistema/textos.py`, en ningún otro lado.
 - **Solo librería estándar.** Nada de `pip install`. El programa corre desde un
   pendrive en la computadora de un desconocido, sin internet.
 - **Python 3.7 o más nuevo.** Hay máquinas viejas dando vueltas.
@@ -49,6 +50,7 @@ sin tu arreglo: así nadie lo vuelve a romper dentro de un año.
 | `sistema/motor.py` | Escanear, copiar, revisar, reportar. No sabe nada de pantallas. |
 | `sistema/consola.py` | Colores, preguntas, barras. No sabe nada de copias. |
 | `sistema/interfaz.py` | Las pantallas y el recorrido. Pega las dos cosas. |
+| `sistema/textos.py` | Los idiomas. Solo datos: ni lógica ni pantallas. |
 
 Si estás agregando lógica a `interfaz.py` que podría probarse sin una pantalla,
 probablemente va en `motor.py`.
@@ -60,6 +62,21 @@ Si el programa se cerró con un error, dejó un archivo `ERROR.txt` al lado de
 sin eso el error es casi imposible de encontrar.
 
 Contá también qué sistema operativo usás y qué estabas haciendo.
+
+## Agregar un idioma
+
+Tres pasos, todos dentro de `sistema/textos.py`:
+
+1. Copiá el diccionario `INGLES`, ponele otro nombre y traducí la parte derecha.
+   La parte izquierda —el texto en español— **no se toca nunca**: es la clave.
+2. Sumalo a `TRADUCCIONES` con su código (`"fr"`, `"pt"`…).
+3. Sumá `("fr", "Français")` a `IDIOMAS`. El nombre va escrito en ese idioma.
+
+No hay que tocar ninguna pantalla. Lo que quede sin traducir sale en español en
+vez de romperse, y `pruebas/test_textos.py` te dice exactamente qué falta.
+
+**El `[y/n]` no se traduce nunca**, en ningún idioma. Hay una prueba que lo
+verifica.
 
 ## Agregar tipos de archivo
 

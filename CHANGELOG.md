@@ -2,6 +2,35 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [2.2] — 2026-07-26
+
+### Nuevo
+
+- **Interfaz en español e inglés.** Arranca en el idioma de la computadora y se
+  cambia desde `[8] Configuración`. Agregar un idioma es traducir un diccionario
+  en `sistema/textos.py`: ninguna pantalla se toca.
+- **Poder cambiar el destino cuando no entra**, sin volver a revisar el disco: el
+  índice de lo ya encontrado se clona al lugar nuevo. Es la primera opción y la
+  recomendada de la pantalla de falta de espacio.
+- **Volver a revisar y comparar de nuevo** dentro del control final.
+
+### Cambiado
+
+- Las preguntas de sí o no muestran **siempre `[y/n]`**, en cualquier idioma.
+  Escribir otra cosa vuelve a preguntar en vez de tomarse como un no.
+- `[6]` pasa a ser "Revisar que no falte nada" y `[7]` Ayuda.
+
+### Arreglado
+
+- La pantalla "Resultado de la revisión" contaba el mismo archivo dos y tres
+  veces: los aparecidos y los cambiados ya venían incluidos en los faltantes.
+- Elegir los tipos a copiar dos veces seguidas dejaba cero archivos y cancelaba
+  el escaneo entero.
+- `revisar()` cargaba todas las filas en memoria: más de 100 MB con medio millón
+  de archivos. Ahora recorre el cursor.
+- La auditoría de la regla de oro ahora cubre también `interfaz.py`, que era
+  donde vivía el único borrado sobre una carpeta elegida por el usuario.
+
 ## [2.1] — 2026-07-26
 
 ### Nuevo
@@ -65,5 +94,6 @@ Primera versión publicada. Copia de seguridad portátil en USB con Python
 embebido para Windows, índice SQLite para poder cortar y continuar, agrupación
 de álbumes, y conservación de todos los archivos repetidos.
 
+[2.2]: https://github.com/poncho-ajmv/seguridad-documentos/releases/tag/v2.2
 [2.1]: https://github.com/poncho-ajmv/seguridad-documentos/releases/tag/v2.1
 [2.0]: https://github.com/poncho-ajmv/seguridad-documentos/releases/tag/v2.0

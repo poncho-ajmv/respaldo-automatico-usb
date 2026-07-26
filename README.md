@@ -13,7 +13,9 @@
 > on the machine and copies them into a single organized folder. It never
 > deletes, moves or modifies the originals — there is no delete call anywhere in
 > the codebase, and a test enforces that. A bundled Windows Python means nothing
-> has to be installed. Interface and documentation are in Spanish.
+> has to be installed. **The interface is available in Spanish and English** — it
+> picks up the system language and can be switched from the Settings menu. The
+> documentation, the launchers and the code itself are in Spanish.
 
 ---
 
@@ -70,6 +72,8 @@ Python 3.11 que corre desde la propia USB. Mac y Linux ya vienen con Python.
 | **[5]** | Continuar una copia que quedó a medias |
 | **[6]** | **Revisar que no falte nada** — el control final sobre una copia ya hecha |
 | **[7]** | Ayuda |
+| **[8]** | **Configuración** — idioma de la interfaz |
+| **[0]** | Salir |
 
 ### Cómo queda organizado
 
@@ -133,6 +137,12 @@ típico es cerrar el programa, volver a abrirlo como administrador —o darle
 Acceso Total al Disco en macOS— y recuperar esas carpetas. Lo que ya está bien
 copiado no se toca.
 
+**Habla dos idiomas.** Arranca en el idioma de la computadora y se cambia desde
+`[8] Configuración`. Agregar un tercero es traducir un diccionario en
+`sistema/textos.py` y sumar una línea: no hay que tocar ninguna pantalla. Una
+excepción deliberada: las preguntas de sí o no muestran **siempre `[y/n]`**, en
+cualquier idioma.
+
 **La huella digital sale gratis.** Mientras copia, el programa calcula el hash
 de cada archivo con los bytes que ya está leyendo de todos modos. Guardado en el
 índice, permite comprobar después que la copia no se corrompió **leyendo solo la
@@ -162,13 +172,17 @@ Los documentos se copian aunque pesen muy poco: un `.docx` recién creado ocupa
 ├── LICENSE                  GPL-2.0
 ├── .gitignore               ignora los respaldos y el índice
 ├── .gitattributes           fuerza CRLF en el .bat
+├── CONTRIBUTING.md          cómo colaborar, y la regla de oro
+├── CHANGELOG.md
 ├── sistema/
-│   ├── motor.py             escanear, copiar, verificar, reportar
+│   ├── motor.py             escanear, copiar, revisar, reportar
 │   ├── consola.py           colores, preguntas, barras de progreso
 │   ├── interfaz.py          las pantallas y el recorrido
+│   ├── textos.py            los idiomas
 │   └── python/              Python 3.11 embebido para Windows
 └── pruebas/
-    └── test_motor.py
+    ├── test_motor.py
+    └── test_textos.py
 ```
 
 `motor.py` no importa nada de la interfaz: se puede usar como biblioteca.
@@ -183,7 +197,7 @@ Sin dependencias, sin entorno virtual, sin nada que instalar:
 python3 -m unittest discover pruebas -v
 ```
 
-Las 72 pruebas cubren, entre otras cosas, que los originales queden intactos,
+Las 91 pruebas cubren, entre otras cosas, que los originales queden intactos,
 que los nombres repetidos no se pisen, que una copia interrumpida continúe donde
 quedó, que las bases de versiones anteriores se migren, que las carpetas
 ilegibles queden registradas, que el disco lleno corte de inmediato, que el
