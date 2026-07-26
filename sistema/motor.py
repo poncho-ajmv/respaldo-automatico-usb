@@ -117,8 +117,8 @@ class DestinoNoEscribible(Exception):
 
 
 class ResultadoEscaneo(object):
-    """Lo que devuelve escanear(). Se comporta como una tupla para no
-    romper el codigo viejo, pero trae ademas los avisos importantes."""
+    """Lo que devuelve escanear(): el resumen por categoria mas los
+    avisos que el usuario tiene que ver si o si."""
 
     __slots__ = ("resumen", "total_archivos", "total_bytes",
                  "carpetas_ilegibles", "salteados_por_tamano",
@@ -1209,8 +1209,7 @@ def revisar_desde_cero(carpeta_destino: str,
     origenes = origenes_guardados(carpeta_destino)
     if not origenes:
         raise SinOrigenesGuardados(
-            "Esta copia no anoto de donde salio. Elegi vos las carpetas "
-            "y volve a copiar: lo que ya este no se duplica.")
+            "esta copia no anoto de que discos salio")
 
     con = abrir_indice(carpeta_destino)
     antes = con.execute("SELECT COUNT(*) FROM archivos").fetchone()[0]
@@ -1308,12 +1307,11 @@ def escribir_reporte(carpeta_destino: str,
             f.write("\n" + "!" * 55 + "\n")
             f.write("  LA COPIA QUEDO INCOMPLETA: EL DISCO SE LLENO.\n")
             f.write("  Libera espacio o elegi otro destino, y volve a\n")
-            f.write("  entrar al programa con la opcion [5] para\n")
-            f.write("  continuar desde donde quedo.\n")
+            f.write("  abrir el programa para continuar desde donde quedo.\n")
             f.write("!" * 55 + "\n")
         elif resultado.get("cancelado"):
-            f.write("\n  NOTA: la copia se corto a pedido tuyo. Con la\n")
-            f.write("  opcion [5] continua desde donde quedo.\n")
+            f.write("\n  NOTA: la copia se corto a pedido tuyo. Al volver a\n")
+            f.write("  abrir el programa continua desde donde quedo.\n")
 
         if ilegibles:
             f.write("\n" + "!" * 55 + "\n")
@@ -1370,8 +1368,8 @@ def escribir_reporte(carpeta_destino: str,
                 f.write("  ... y %d mas.\n" % (len(daniados) - 100))
 
         f.write("\nDe cada archivo copiado se guardo una huella digital.\n")
-        f.write("Con la opcion [7] del menu se puede comprobar despues que\n")
-        f.write("la copia no se haya daniado, sin volver a leer el original.\n")
+        f.write("Por eso el programa puede comprobar despues que la copia no\n")
+        f.write("se haya daniado sin volver a leer el disco original.\n")
 
         f.write("\nNOTA: los archivos originales NO fueron modificados,\n")
         f.write("movidos ni borrados. Esto fue una copia.\n")

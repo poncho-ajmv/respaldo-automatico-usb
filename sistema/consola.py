@@ -158,6 +158,25 @@ def barra(actual: int, total: int, ancho: int = 38) -> str:
            + "] %5.1f%%" % (p * 100)
 
 
+def ruta_corta(ruta: str, ancho: int = 58) -> str:
+    """Acorta una ruta larga sin cortar por la mitad de una carpeta.
+
+    Cortar a lo bruto con ruta[-58:] dejaba cosas como
+    "-gauss/tmp/demo_4f39/origen/foto.jpg", que parece un error del
+    programa. Asi se ve "...\\origen\\Boda de Marta\\foto.jpg".
+    """
+    if len(ruta) <= ancho:
+        return ruta
+    sep = "\\" if "\\" in ruta else "/"
+    partes = ruta.split(sep)
+    salida = partes[-1]
+    for parte in reversed(partes[:-1]):
+        if len(parte) + len(sep) + len(salida) + 3 > ancho:
+            break
+        salida = parte + sep + salida
+    return "..." + sep + salida
+
+
 def ancho_visible(texto: str) -> int:
     """Largo del texto sin contar los codigos de color."""
     return len(_SIN_COLOR.sub("", texto))

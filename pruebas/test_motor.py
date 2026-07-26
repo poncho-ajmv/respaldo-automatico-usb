@@ -821,6 +821,94 @@ class TestDaniadoQuedaJuntoAlBueno(BasePrueba):
         self.assertTrue(motor.revisar(self.destino, profundo=True).completa)
 
 
+class TestConservarCarpetasOriginales(BasePrueba):
+    """El modo plano=False: la otra mitad del producto.
+
+    Reconstruye el arbol original de la PC dentro de cada categoria,
+    para quien prefiere reconocer sus carpetas de siempre.
+    """
+
+    def test_reconstruye_el_arbol_original(self):
+        self.archivo("Trabajo/2024/informe.pdf", 30000)
+        self.escanear()
+        self.copiar(plano=False)
+        copiados = self.copiados()
+        self.assertEqual(len(copiados), 1)
+        self.assertTrue(copiados[0].startswith("Documentos/"))
+        self.assertTrue(copiados[0].endswith("Trabajo/2024/informe.pdf"),
+                        "no conservo las carpetas: %s" % copiados[0])
+
+    def test_dos_archivos_iguales_no_se_pisan_por_estar_en_carpetas_distintas(self):
+        self.archivo("a/foto.jpg", 25000)
+        self.archivo("b/foto.jpg", 26000)
+        self.escanear()
+        resultado = self.copiar(plano=False)
+        self.assertEqual(resultado["copiados"], 2)
+        self.assertEqual(resultado["renombrados"], 0,
+                         "en este modo cada uno tiene su propia carpeta")
+        self.assertEqual(len(self.copiados()), 2)
+
+    def test_no_agrupa_albumes(self):
+        for i in range(motor.UMBRAL_ALBUM + 2):
+            self.archivo("Vacaciones/foto%d.jpg" % i, 30000)
+        self.escanear()
+        self.copiar(plano=False)
+        for ruta in self.copiados():
+            self.assertIn("Vacaciones", ruta)
+            self.assertTrue(ruta.startswith("Fotos/"))
+
+    def test_la_forma_elegida_queda_guardada(self):
+        self.archivo("sub/a.jpg", 30000)
+        self.archivo("sub/b.jpg", 30000)
+        self.escanear()
+        self.copiar(lote=1, plano=False, detener=_detener_despues_de(1))
+        # Al continuar no se le pasa plano: tiene que recordar cual era,
+        # o la copia quedaria mitad de una forma y mitad de la otra.
+        self.copiar(plano=None)
+        for ruta in self.copiados():
+            self.assertIn("sub", ruta)
+
+    def test_subcarpeta_destino_arma_bien_la_ruta(self):
+        if os.name == "nt":
+            self.assertEqual(motor._subcarpeta_destino("C:\\Users\\Ana"),
+                             os.path.join("Disco_C", "Users", "Ana"))
+        else:
+            self.assertEqual(motor._subcarpeta_destino("/home/ana/fotos"),
+                             os.path.join("raiz", "home", "ana", "fotos"))
+            self.assertEqual(motor._subcarpeta_destino("/"), "raiz")
+
+
+class TestCarpetasPersonales(BasePrueba):
+    """Sostienen la opcion [2]. Un error en la tabla de idiomas hace
+    desaparecer carpetas enteras del respaldo, en silencio."""
+
+    def _perfil(self, *nombres):
+        perfil = os.path.join(self.tmp, "perfil")
+        for n in nombres:
+            os.makedirs(os.path.join(perfil, n), exist_ok=True)
+        return perfil
+
+    def test_encuentra_el_escritorio_en_ingles_y_en_espanol(self):
+        self.assertTrue(motor.carpeta_conocida(
+            self._perfil("Desktop"), "Escritorio"))
+        self.assertTrue(motor.carpeta_conocida(
+            self._perfil("Escritorio"), "Escritorio"))
+
+    def test_no_le_molestan_los_acentos_ni_las_mayusculas(self):
+        perfil = self._perfil("IMÁGENES")
+        self.assertTrue(motor.carpeta_conocida(perfil, "Imagenes"))
+
+    def test_encuentra_lo_que_esta_dentro_de_onedrive(self):
+        perfil = self._perfil(os.path.join("OneDrive", "Documentos"))
+        hallada = motor.carpeta_conocida(perfil, "Documentos")
+        self.assertTrue(hallada)
+        self.assertIn("OneDrive", hallada)
+
+    def test_devuelve_none_si_no_esta(self):
+        self.assertIsNone(motor.carpeta_conocida(
+            self._perfil("Recetas"), "Escritorio"))
+
+
 class TestUtilidades(unittest.TestCase):
 
     def test_humano(self):

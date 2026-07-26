@@ -14,6 +14,7 @@ import os
 import shutil
 import sys
 import tempfile
+import traceback
 from datetime import datetime
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -561,36 +562,16 @@ def _hacer_copia(destino, plano, escaneo=None):
     ui.gris("y la próxima vez continúa desde donde quedó.")
     print()
 
-    try:
-        resultado = motor.copiar(destino, lote=200, progreso=mostrar_copia,
-                                 plano=plano)
-    except KeyboardInterrupt:
-        print()
-        ui.aviso("Copia pausada. El avance quedó guardado.")
-        ui.gris("Volvé a entrar y elegí la opción [5] para continuar.")
-        ui.pausa()
+    resultado = copiar_mostrando(destino, plano=plano, pausar=False)
+    if resultado is None:
         return
 
-    print("\n")
-    if resultado.get("cancelado"):
-        ui.aviso("Copia pausada. Los %d archivos que alcanzó a copiar"
-                 % resultado["copiados"])
-        ui.aviso("quedaron guardados: no se van a copiar dos veces.")
-        ui.gris("Volvé a entrar y elegí la opción [5] para continuar.")
-        print()
-    elif resultado.get("sin_espacio"):
-        ui.error("EL DISCO SE LLENÓ. La copia quedó por la mitad.")
-        ui.gris("No se rompió nada: liberá espacio o usá otro disco y")
-        ui.gris("continuá con la opción [5].")
-        print()
-
     ui.titulo("PASO 3 de 3: verificando")
-    revision = motor.revisar(
-        destino, progreso=lambda i, t: mostrar_copia(i, t, 0, "verificando"))
+    revision = motor.revisar(destino, progreso=mostrar_progreso_revision)
     verif = (revision.ok, revision.faltan, revision.distintos, [])
     print("\n")
 
-    reporte = motor.escribir_reporte(destino, resultado, verif, escaneo)
+    reporte = guardar_reporte(destino, resultado, verif, escaneo)
 
     # --- Resultado ---
     ui.banner()
@@ -769,8 +750,8 @@ def mostrar_por_que_falta(revision) -> None:
         print()
         for tipo, ruta, _fid in revision.problemas[:6]:
             color = C.ROJO if tipo == "FALTA" else C.AMAR
-            print("    " + color + "[%s]" % tipo + C.R + " " + C.GRIS
-                  + ruta[-58:] + C.R)
+            print("    " + color + "%-11s" % ("[%s]" % tipo) + C.R + " "
+                  + C.GRIS + ui.ruta_corta(ruta, 54) + C.R)
         if len(revision.problemas) > 6:
             ui.gris("  ... y %d más. La lista completa está en el REPORTE."
                     % (len(revision.problemas) - 6))
@@ -787,7 +768,7 @@ def mostrar_por_que_falta(revision) -> None:
                  % len(revision.ilegibles))
         ui.error("que no se puede afirmar que esté todo:")
         for ruta, motivo in revision.ilegibles[:5]:
-            ui.gris("    %s  (%s)" % (ruta[-52:], motivo))
+            ui.gris("    %s  (%s)" % (ui.ruta_corta(ruta, 46), motivo))
         if len(revision.ilegibles) > 5:
             ui.gris("    ... y %d más." % (len(revision.ilegibles) - 5))
         print()
@@ -856,7 +837,7 @@ def menu_que_hacer(destino, revision):
         return None if resultado else "salir"
 
     if clave == "cero":
-        return revision_desde_cero(destino)
+        return pantalla_revision_desde_cero(destino)
 
     if clave == "profunda":
         return revision_profunda(destino)
@@ -871,11 +852,31 @@ def menu_que_hacer(destino, revision):
     return "salir"
 
 
-def copiar_mostrando(destino, plano=None):
+CONTINUAR_DESPUES = "Volvé a entrar y elegí la opción [5] para continuar."
+
+
+def guardar_reporte(destino, resultado, verificacion=None, escaneo=None):
+    """Escribe el REPORTE.txt sin poder tumbar el programa.
+
+    Se llama justo despues de que el disco se llenó, que es el peor
+    momento posible para abrir un archivo nuevo. Si falla, la persona
+    igual tiene que ver la pantalla de resultados de una copia que
+    puede haber tardado horas.
+    """
+    try:
+        return motor.escribir_reporte(destino, resultado, verificacion, escaneo)
+    except OSError as e:
+        print()
+        ui.aviso("No se pudo escribir el REPORTE.txt (%s)." % e.strerror)
+        ui.gris("La copia está igual: esto era solo el resumen escrito.")
+        return None
+
+
+def copiar_mostrando(destino, plano=None, pausar=True):
     """Copia lo que esté pendiente mostrando el progreso.
 
     Devuelve el resultado, o None si el usuario cortó. Está en un solo
-    lugar porque este bloque estaba repetido cuatro veces y las cuatro
+    lugar porque este bloque estaba repetido cinco veces y las cinco
     copias se habían ido separando entre sí.
     """
     try:
@@ -884,35 +885,37 @@ def copiar_mostrando(destino, plano=None):
     except KeyboardInterrupt:
         print()
         ui.aviso("Pausado. El avance quedó guardado.")
-        ui.gris("Volvé a entrar y elegí la opción [5] para continuar.")
+        ui.gris(CONTINUAR_DESPUES)
         ui.pausa()
         return None
     print("\n")
 
-    if resultado.get("cancelado"):
-        ui.aviso("Copia pausada. Se copiaron %d archivos y quedaron guardados."
+    if resultado["cancelado"]:
+        ui.aviso("Copia pausada. Los %d archivos que alcanzó a copiar"
                  % resultado["copiados"])
-        ui.gris("Volvé a entrar y elegí la opción [5] para continuar.")
-        motor.escribir_reporte(destino, resultado)
+        ui.aviso("quedaron guardados: no se van a copiar dos veces.")
+        ui.gris(CONTINUAR_DESPUES)
+        guardar_reporte(destino, resultado)
         ui.pausa()
         return None
 
-    if resultado.get("sin_espacio"):
+    if resultado["sin_espacio"]:
         ui.error("EL DISCO SE LLENÓ. La copia quedó por la mitad.")
-        ui.gris("No se rompió nada: liberá espacio o usá otro disco y")
-        ui.gris("continuá con la opción [5].")
-    else:
+        ui.gris("No se rompió nada: liberá espacio o usá otro disco.")
+        ui.gris(CONTINUAR_DESPUES)
+    elif pausar:
         ui.exito("Copiados ahora: %d  (%s)"
                  % (resultado["copiados"], motor.humano(resultado["bytes"])))
     if resultado["errores"]:
         ui.error("%d no se pudieron copiar. Mirá el REPORTE."
                  % resultado["errores"])
-    motor.escribir_reporte(destino, resultado)
-    ui.pausa()
+    if pausar:
+        guardar_reporte(destino, resultado)
+        ui.pausa()
     return resultado
 
 
-def revision_desde_cero(destino):
+def pantalla_revision_desde_cero(destino):
     """Vuelve a recorrer el disco entero y compara con la copia."""
     ui.banner()
     ui.titulo("REVISANDO TODO DESDE CERO")
@@ -1130,6 +1133,26 @@ def ayuda():
 
 # ------------------------------------------------------------------
 
+def guardar_detalle_del_error():
+    """Deja el traceback completo en ERROR.txt, al lado del programa.
+
+    Se intenta primero en la carpeta del programa y, si la USB esta
+    protegida contra escritura, en los temporales del sistema.
+    """
+    detalle = "%s\nVersion %s\nPython %s\n%s\n\n%s" % (
+        datetime.now().strftime("%d/%m/%Y %H:%M"), motor.VERSION,
+        sys.version.split()[0], sys.platform, traceback.format_exc())
+    for carpeta in (BASE, tempfile.gettempdir()):
+        try:
+            ruta = os.path.join(carpeta, "ERROR.txt")
+            with open(ruta, "a", encoding="utf-8") as f:
+                f.write(detalle + "\n" + "=" * 60 + "\n")
+            return ruta
+        except OSError:
+            continue
+    return None
+
+
 def main():
     while True:
         op = menu_principal()
@@ -1173,7 +1196,14 @@ if __name__ == "__main__":
         ui.error("Ocurrió un error inesperado:")
         print("  %s: %s" % (type(e).__name__, e))
         print()
-        ui.gris("Si te vuelve a pasar, anotá este mensaje y reportalo en")
+        # El detalle completo va a un archivo: sin numero de linea, un
+        # reporte de error no sirve para arreglar nada.
+        donde = guardar_detalle_del_error()
+        if donde:
+            ui.gris("El detalle quedó en:")
+            print("  " + C.CYAN + donde + C.R)
+            print()
+        ui.gris("Si te vuelve a pasar, adjuntá ese archivo en")
         ui.gris("https://github.com/poncho-ajmv/seguridad-documentos/issues")
         try:
             input("\n  Presiona ENTER para cerrar...")

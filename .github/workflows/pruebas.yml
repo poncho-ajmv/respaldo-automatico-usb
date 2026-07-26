@@ -1,0 +1,48 @@
+name: pruebas
+
+# El programa promete funcionar en Windows, Mac y Linux, y el autor
+# tiene una sola de las tres maquinas. Sin esto no hay forma de saber
+# si algo se rompio en las otras dos.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  pruebas:
+    name: ${{ matrix.so }} · Python ${{ matrix.python }}
+    runs-on: ${{ matrix.so }}
+    strategy:
+      fail-fast: false
+      matrix:
+        so: [ubuntu-latest, windows-latest, macos-latest]
+        python: ["3.8", "3.12"]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+
+      - name: Comprobar que todo compila
+        run: python -m compileall -q sistema pruebas
+
+      - name: Correr las pruebas
+        run: python -m unittest discover pruebas -v
+
+  regla_de_oro:
+    name: El motor no puede borrar del origen
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Auditar motor.py
+        run: |
+          python -m unittest pruebas.test_motor.TestNoTocaElOrigen -v
+        env:
+          PYTHONPATH: sistema
