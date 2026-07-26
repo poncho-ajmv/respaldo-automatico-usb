@@ -32,7 +32,7 @@ from typing import Callable, Dict, List, Optional, Sequence, Tuple
 __all__ = [
     "CATEGORIAS", "DestinoNoEscribible", "SinOrigenesGuardados",
     "ResultadoEscaneo", "ResultadoRevision",
-    "escanear", "copiar", "verificar", "escribir_reporte",
+    "escanear", "copiar", "escribir_reporte", "totales_pendientes",
     "revisar", "revisar_desde_cero", "recuperar_faltantes",
     "origenes_guardados", "omitir_categorias", "reintentar_errores",
     "carpetas_ilegibles", "estado_copia", "copias_anteriores",
@@ -121,21 +121,18 @@ class ResultadoEscaneo(object):
     romper el codigo viejo, pero trae ademas los avisos importantes."""
 
     __slots__ = ("resumen", "total_archivos", "total_bytes",
-                 "carpetas_ilegibles", "salteados_por_tamano")
+                 "carpetas_ilegibles", "salteados_por_tamano",
+                 "actualizados")
 
     def __init__(self, resumen, total_archivos, total_bytes,
-                 carpetas_ilegibles, salteados_por_tamano):
+                 carpetas_ilegibles, salteados_por_tamano, actualizados=0):
         self.resumen = resumen
         self.total_archivos = total_archivos
         self.total_bytes = total_bytes
         self.carpetas_ilegibles = carpetas_ilegibles
         self.salteados_por_tamano = salteados_por_tamano
-
-    def __iter__(self):
-        return iter((self.resumen, self.total_archivos, self.total_bytes))
-
-    def __getitem__(self, i):
-        return (self.resumen, self.total_archivos, self.total_bytes)[i]
+        # Archivos ya copiados que cambiaron desde la vez pasada
+        self.actualizados = actualizados
 
 
 # ------------------------------------------------------------------
@@ -153,12 +150,19 @@ def humano(nbytes: Optional[float]) -> str:
 
 
 def ruta_larga(p: str) -> str:
-    """Windows: permite rutas de mas de 260 caracteres."""
-    if os.name == "nt":
-        p = os.path.abspath(p)
-        if not p.startswith("\\\\?\\"):
-            return "\\\\?\\" + p
-    return p
+    """Windows: permite rutas de mas de 260 caracteres.
+
+    Las rutas de red (\\\\servidor\\recurso) llevan otro prefijo. Sin esa
+    distincion, copiar desde una unidad de red fallaba siempre.
+    """
+    if os.name != "nt":
+        return p
+    p = os.path.abspath(p)
+    if p.startswith("\\\\?\\"):
+        return p
+    if p.startswith("\\\\"):
+        return "\\\\?\\UNC" + p[1:]
+    return "\\\\?\\" + p
 
 
 def es_subruta(hijo: str, padre: str) -> bool:
@@ -213,6 +217,14 @@ def discos_disponibles() -> List[str]:
 
 def tam_minimo(categoria: str) -> int:
     return TAM_MINIMO_POR_CATEGORIA.get(categoria, TAM_MINIMO_DEFECTO)
+
+
+def _es_otro_disco(carpeta: str, subcarpeta: str) -> bool:
+    """True si 'subcarpeta' es el punto de montaje de otro disco."""
+    try:
+        return os.path.ismount(os.path.join(carpeta, subcarpeta))
+    except (OSError, ValueError):
+        return False
 
 
 # Nombres reales de las carpetas importantes en distintos idiomas.
@@ -387,6 +399,14 @@ def _crear_tablas(con: sqlite3.Connection) -> None:
             ruta   TEXT,
             motivo TEXT
         )""")
+    # Copias que aparecieron daniadas y se volvieron a copiar al lado.
+    # No se borra ninguna de las dos: se anota cual era la sospechosa.
+    con.execute("""
+        CREATE TABLE IF NOT EXISTS daniados (
+            id     INTEGER PRIMARY KEY,
+            copia  TEXT,
+            origen TEXT
+        )""")
 
 
 def _migrar(con: sqlite3.Connection) -> None:
@@ -484,6 +504,16 @@ def omitir_categorias(carpeta_destino: str,
     return n
 
 
+def totales_pendientes(carpeta_destino: str) -> Tuple[int, int]:
+    """Cuantos archivos y cuantos bytes quedan por copiar."""
+    con = abrir_indice(carpeta_destino)
+    n, b = con.execute(
+        "SELECT COUNT(*), SUM(tamano) FROM archivos "
+        "WHERE estado='pendiente'").fetchone()
+    con.close()
+    return n, (b or 0)
+
+
 def reintentar_errores(carpeta_destino: str) -> int:
     """Devuelve a la cola los archivos que habian fallado."""
     con = abrir_indice(carpeta_destino)
@@ -500,7 +530,8 @@ def reintentar_errores(carpeta_destino: str) -> int:
 
 def escanear(origenes: Sequence[str],
              carpeta_destino: str,
-             progreso: Optional[Callable] = None) -> ResultadoEscaneo:
+             progreso: Optional[Callable] = None,
+             excluir: Sequence[str] = ()) -> ResultadoEscaneo:
     """Recorre los origenes y anota en la base que hay para copiar.
 
     No copia ni modifica nada. Las carpetas que el sistema no deja leer
@@ -513,6 +544,7 @@ def escanear(origenes: Sequence[str],
     # De donde salieron los archivos queda anotado: sin esto, "revisar
     # todo desde cero" no sabria que discos volver a recorrer.
     guardar_info(con, "origenes", json.dumps(list(origenes)))
+    guardar_info(con, "excluir", json.dumps(list(excluir)))
 
     # Los avisos de carpetas ilegibles son de ESTA pasada. Si no se
     # limpian, al revisar de nuevo se acumularian los de la vez pasada
@@ -522,6 +554,7 @@ def escanear(origenes: Sequence[str],
     vistos = nuevos = 0
     total_bytes = 0
     salteados_tamano = 0
+    actualizados = 0
     buffer: List[tuple] = []
     ilegibles: List[Tuple[str, str]] = []
     ilegibles_vistas = set()
@@ -536,6 +569,8 @@ def escanear(origenes: Sequence[str],
             motivo = "sin permiso para leerla"
         ilegibles.append((ruta, motivo))
 
+    vetadas = [carpeta_destino] + list(excluir)
+
     for origen in origenes:
         if not os.path.exists(origen):
             continue
@@ -543,11 +578,21 @@ def escanear(origenes: Sequence[str],
                                                       onerror=anotar_ilegible):
             subcarpetas[:] = [
                 d for d in subcarpetas
-                if d.lower() not in EXCLUIR_CARPETAS and not d.startswith("$")
+                if d.lower() not in EXCLUIR_CARPETAS
+                and not d.startswith("$")
+                # No cruzar a otro disco. En Mac y Linux la raiz "/"
+                # contiene a /Volumes, /media y /mnt, asi que sin esto
+                # el recorrido de "/" se metia en la propia USB y el
+                # programa se copiaba a si mismo, respaldos anteriores
+                # incluidos. Cada disco se recorre desde su raiz, que
+                # es como corresponde. En Mac ademas evita contar dos
+                # veces los archivos, que se ven por /Users y otra vez
+                # por /System/Volumes/Data.
+                and not _es_otro_disco(carpeta, d)
             ]
-            # Nunca escanear la propia carpeta de destino: si no,
-            # el programa se copiaria a si mismo, en bucle.
-            if es_subruta(carpeta, carpeta_destino):
+            # Nunca escanear la propia carpeta de destino ni la carpeta
+            # del programa: si no, se copiaria a si mismo, en bucle.
+            if any(es_subruta(carpeta, v) for v in vetadas):
                 subcarpetas[:] = []
                 continue
 
@@ -577,11 +622,11 @@ def escanear(origenes: Sequence[str],
                 nuevos += 1
 
                 if len(buffer) >= 400:
-                    _volcar(con, buffer)
+                    actualizados += _volcar(con, buffer)
                     buffer = []
 
     if buffer:
-        _volcar(con, buffer)
+        actualizados += _volcar(con, buffer)
 
     if ilegibles:
         con.executemany("INSERT INTO omisiones (ruta, motivo) VALUES (?,?)",
@@ -599,15 +644,32 @@ def escanear(origenes: Sequence[str],
         "WHERE estado != 'omitido'").fetchone()
     con.close()
     return ResultadoEscaneo(resumen, totales[0], (totales[1] or 0),
-                            ilegibles, salteados_tamano)
+                            ilegibles, salteados_tamano, actualizados)
 
 
-def _volcar(con: sqlite3.Connection, buffer: List[tuple]) -> None:
+def _volcar(con: sqlite3.Connection, buffer: List[tuple]) -> int:
+    """Anota lo encontrado. Devuelve cuantos archivos ya copiados
+    cambiaron desde la vez pasada.
+
+    Un archivo que se edito despues del respaldo tiene otro peso u otra
+    fecha. Sin esto, el INSERT OR IGNORE lo daba por copiado para
+    siempre y la copia se quedaba con la version vieja sin avisar. Al
+    volver a la cola se copia de nuevo; como el nombre ya esta ocupado
+    queda como nombre_2, asi que quedan guardadas las dos versiones.
+    Fiel a la regla de la casa: nunca se descarta nada.
+    """
     con.executemany(
         "INSERT OR IGNORE INTO archivos "
         "(ruta, carpeta, categoria, tamano, modificado) "
         "VALUES (?,?,?,?,?)", buffer)
+    cambiados = con.executemany(
+        "UPDATE archivos SET tamano=?, modificado=?, estado='pendiente', "
+        "destino=NULL, huella=NULL, error=NULL "
+        "WHERE ruta=? AND estado IN ('copiado', 'error') "
+        "AND (tamano != ? OR modificado != ?)",
+        [(t, m, r, t, m) for (r, _c, _cat, t, m) in buffer]).rowcount
     con.commit()
+    return max(0, cambiados)
 
 
 # ------------------------------------------------------------------
@@ -853,7 +915,9 @@ def copiar(carpeta_destino: str,
                 try:
                     huella = _copiar_archivo(ruta, provisorio)
                     os.replace(ruta_larga(provisorio), ruta_larga(archivo_dest))
-                except Exception:
+                except BaseException:
+                    # BaseException y no Exception: si no, un Ctrl+C a
+                    # mitad de un archivo dejaba el pedazo tirado.
                     # El pedazo a medias se borra ya mismo: si el disco
                     # se lleno, cada byte que liberemos ayuda.
                     try:
@@ -865,6 +929,19 @@ def copiar(carpeta_destino: str,
                 cambios.append(("copiado", archivo_dest, huella, fid))
                 copiados += 1
                 bytes_ok += tamano
+            except KeyboardInterrupt:
+                # Ctrl+C. Se sale del bucle SIN perder la tanda: los
+                # cambios se graban unas lineas mas abajo.
+                #
+                # Antes esto no se atrapaba (KeyboardInterrupt no es
+                # Exception, es BaseException), asi que la excepcion
+                # salia de copiar() antes del commit: los archivos ya
+                # estaban escritos en el disco pero quedaban anotados
+                # como pendientes, y al continuar se copiaban de nuevo
+                # con nombre _2. La pantalla prometia justo lo
+                # contrario: "el avance se guarda".
+                cancelado = True
+                break
             except Exception as e:
                 cambios.append(("error", None, None, fid))
                 errores.append((_mensaje_error(e), fid))
@@ -911,10 +988,12 @@ class ResultadoRevision(object):
     """Informe completo de una revision de la copia."""
 
     __slots__ = ("por_categoria", "ok", "faltan", "distintos", "problemas",
-                 "bytes_faltantes", "profundo", "sin_huella")
+                 "bytes_faltantes", "profundo", "sin_huella",
+                 "omitidos", "ilegibles")
 
     def __init__(self, por_categoria, ok, faltan, distintos, problemas,
-                 bytes_faltantes, profundo, sin_huella):
+                 bytes_faltantes, profundo, sin_huella,
+                 omitidos=0, ilegibles=()):
         self.por_categoria = por_categoria   # [(cat, en_disco, en_copia)]
         self.ok = ok
         self.faltan = faltan
@@ -923,6 +1002,10 @@ class ResultadoRevision(object):
         self.bytes_faltantes = bytes_faltantes
         self.profundo = profundo
         self.sin_huella = sin_huella
+        # Cosas que NO son un fallo, pero que impiden afirmar que la
+        # copia tenga todo lo que hay en la computadora.
+        self.omitidos = omitidos             # el usuario los excluyo
+        self.ilegibles = list(ilegibles)     # el sistema no los dejo leer
 
     @property
     def total_disco(self) -> int:
@@ -933,8 +1016,41 @@ class ResultadoRevision(object):
         return sum(b for _c, _n, b in self.por_categoria)
 
     @property
-    def completa(self) -> bool:
+    def sin_fallas(self) -> bool:
+        """Todo lo que se intento copiar esta bien copiado."""
         return self.faltan == 0 and self.distintos == 0
+
+    @property
+    def completa(self) -> bool:
+        """Se puede afirmar que en la copia esta TODO lo que hay en la
+        computadora.
+
+        Es mas exigente que sin_fallas a proposito. Si el usuario
+        excluyo categorias, si hubo carpetas que el sistema no dejo
+        leer, o si el indice esta vacio, no hay ninguna falla que
+        mostrar... y sin embargo faltan archivos. Decirle a alguien
+        "no falta nada" cuando no lo sabemos es la peor mentira que
+        puede decir un programa de respaldo.
+        """
+        return (self.sin_fallas
+                and self.omitidos == 0
+                and not self.ilegibles
+                and self.total_disco > 0)
+
+    @property
+    def motivo_incompleta(self) -> Optional[str]:
+        """Por que no se puede afirmar que este todo. None si esta todo."""
+        if self.total_disco == 0:
+            return "esta copia no tiene ningun archivo anotado"
+        if not self.sin_fallas:
+            return ("faltan %d archivos"
+                    % (self.faltan + self.distintos))
+        if self.ilegibles:
+            return ("hubo %d carpeta(s) que el sistema no dejo leer"
+                    % len(self.ilegibles))
+        if self.omitidos:
+            return ("vos elegiste no copiar %d archivos" % self.omitidos)
+        return None
 
 
 def revisar(carpeta_destino: str,
@@ -955,6 +1071,10 @@ def revisar(carpeta_destino: str,
     filas = con.execute(
         "SELECT id, ruta, destino, tamano, categoria, estado, huella "
         "FROM archivos WHERE estado != 'omitido' ORDER BY id").fetchall()
+    omitidos = con.execute(
+        "SELECT COUNT(*) FROM archivos WHERE estado='omitido'").fetchone()[0]
+    ilegibles = con.execute(
+        "SELECT ruta, motivo FROM omisiones ORDER BY id").fetchall()
     con.close()
 
     en_disco: Dict[str, int] = {}
@@ -963,10 +1083,13 @@ def revisar(carpeta_destino: str,
     ok = faltan = distintos = sin_huella = 0
     bytes_faltantes = 0
 
+    total = len(filas)
     for i, (fid, origen, destino, tamano, cat, estado, huella) in \
             enumerate(filas, 1):
-        if progreso:
-            progreso(i, len(filas))
+        # Sin el modulo, con 200.000 archivos esto son 200.000
+        # escrituras a pantalla y el dibujo tarda mas que la revision.
+        if progreso and (i % 50 == 0 or i == total):
+            progreso(i, total)
         en_disco[cat] = en_disco.get(cat, 0) + 1
 
         if estado != "copiado" or not destino \
@@ -1001,26 +1124,45 @@ def revisar(carpeta_destino: str,
     por_categoria = sorted((c, n, en_copia.get(c, 0))
                            for c, n in en_disco.items())
     return ResultadoRevision(por_categoria, ok, faltan, distintos, problemas,
-                             bytes_faltantes, profundo, sin_huella)
-
-
-def verificar(carpeta_destino: str,
-              profundo: bool = False,
-              progreso: Optional[Callable] = None
-              ) -> Tuple[int, int, int, List[Tuple[str, str]]]:
-    """Version corta de revisar(), para el resumen de siempre."""
-    r = revisar(carpeta_destino, profundo, progreso)
-    return r.ok, r.faltan, r.distintos, [(t, ruta) for t, ruta, _i in r.problemas]
+                             bytes_faltantes, profundo, sin_huella,
+                             omitidos, ilegibles)
 
 
 def recuperar_faltantes(carpeta_destino: str,
                         problemas: Sequence[Tuple[str, str, int]]) -> int:
     """Devuelve a la cola los archivos que faltan o quedaron distintos,
-    para que la proxima copia los haga de nuevo."""
+    para que la proxima copia los haga de nuevo.
+
+    Al archivo daniado NO se le toca ni un pelo: se queda donde esta,
+    con su nombre, y la copia nueva se guarda al lado como nombre_2.
+    Quedan los dos.
+
+    Es a proposito, y es la misma regla que rige todo el programa:
+    preferimos que sobre una copia repetida a que falte algo. Si el
+    original despues se pierde o se borra, hasta un archivo a medias
+    puede servir para recuperar parte del contenido. Cual de los dos
+    esta sano queda anotado en el REPORTE.
+    """
     ids = [(p[2],) for p in problemas]
     if not ids:
         return 0
+
     con = abrir_indice(carpeta_destino)
+
+    # Antes de soltar el destino, anotamos que copia quedo bajo
+    # sospecha: es el unico momento en que todavia sabemos cual era.
+    sospechosas = []
+    for tipo, origen, fid in problemas:
+        if tipo != "DIFERENTE":
+            continue
+        fila = con.execute("SELECT destino FROM archivos WHERE id=?",
+                           (fid,)).fetchone()
+        if fila and fila[0]:
+            sospechosas.append((fila[0], origen))
+    if sospechosas:
+        con.executemany(
+            "INSERT INTO daniados (copia, origen) VALUES (?,?)", sospechosas)
+
     con.executemany(
         "UPDATE archivos SET estado='pendiente', destino=NULL, "
         "huella=NULL, error=NULL WHERE id=?", ids)
@@ -1072,9 +1214,15 @@ def revisar_desde_cero(carpeta_destino: str,
 
     con = abrir_indice(carpeta_destino)
     antes = con.execute("SELECT COUNT(*) FROM archivos").fetchone()[0]
+    crudo = leer_info(con, "excluir")
     con.close()
+    try:
+        excluir = list(json.loads(crudo)) if crudo else []
+    except ValueError:
+        excluir = []
 
-    escaneo = escanear(origenes, carpeta_destino, progreso=progreso_escaneo)
+    escaneo = escanear(origenes, carpeta_destino,
+                       progreso=progreso_escaneo, excluir=excluir)
 
     con = abrir_indice(carpeta_destino)
     despues = con.execute("SELECT COUNT(*) FROM archivos").fetchone()[0]
@@ -1093,6 +1241,7 @@ def revisar_desde_cero(carpeta_destino: str,
     return {
         "ya_bien": revision.ok,
         "aparecieron": despues - antes,
+        "cambiaron": escaneo.actualizados,
         "faltaban": faltaban,
         "para_copiar": pendientes,
         "bytes": bytes_pend or 0,
@@ -1123,6 +1272,11 @@ def escribir_reporte(carpeta_destino: str,
         "SELECT COUNT(*) FROM archivos WHERE estado='omitido'").fetchone()[0]
     ilegibles = con.execute(
         "SELECT ruta, motivo FROM omisiones ORDER BY id").fetchall()
+    daniados = con.execute(
+        "SELECT copia, origen FROM daniados ORDER BY id").fetchall()
+    copiados_total, bytes_total = con.execute(
+        "SELECT COUNT(*), SUM(tamano) FROM archivos "
+        "WHERE estado='copiado'").fetchone()
     con.close()
 
     with open(ruta, "w", encoding="utf-8") as f:
@@ -1136,7 +1290,11 @@ def escribir_reporte(carpeta_destino: str,
         for cat, n, b in por_cat:
             f.write("  %-20s %7d archivos   %10s\n" % (cat, n, humano(b)))
 
-        f.write("\nRESULTADO\n" + "-" * 55 + "\n")
+        f.write("\nTOTAL ACUMULADO EN ESTA COPIA\n" + "-" * 55 + "\n")
+        f.write("  Archivos copiados : %d\n" % copiados_total)
+        f.write("  Peso total        : %s\n" % humano(bytes_total))
+
+        f.write("\nRESULTADO DE LA ULTIMA PASADA\n" + "-" * 55 + "\n")
         f.write("  Copiados   : %d\n" % resultado["copiados"])
         f.write("  Renombrados por nombre repetido : %d\n"
                 % resultado.get("renombrados", 0))
@@ -1197,6 +1355,19 @@ def escribir_reporte(carpeta_destino: str,
             if total_errores > len(errores):
                 f.write("  ... y %d archivos mas.\n"
                         % (total_errores - len(errores)))
+
+        if daniados:
+            f.write("\nCOPIAS QUE APARECIERON DANIADAS\n" + "-" * 55 + "\n")
+            f.write("  Estos archivos de la copia no coincidian con el\n")
+            f.write("  original, asi que se volvieron a copiar al lado, con\n")
+            f.write("  el mismo nombre y un _2 al final. NO se borro ninguno:\n")
+            f.write("  quedan los dos. El de abajo es el sospechoso; el _2 es\n")
+            f.write("  el bueno.\n\n")
+            for copia, origen in daniados[:100]:
+                f.write("  sospechoso: %s\n" % copia)
+                f.write("     original: %s\n" % origen)
+            if len(daniados) > 100:
+                f.write("  ... y %d mas.\n" % (len(daniados) - 100))
 
         f.write("\nDe cada archivo copiado se guardo una huella digital.\n")
         f.write("Con la opcion [7] del menu se puede comprobar despues que\n")

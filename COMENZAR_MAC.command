@@ -18,16 +18,21 @@ separador() {
     echo "  ============================================================"
 }
 
-if ! command -v python3 >/dev/null 2>&1; then
+# En un Mac recien sacado de la caja existe /usr/bin/python3, pero es
+# un señuelo: al ejecutarlo abre el instalador de las herramientas de
+# Xcode y falla. Por eso no alcanza con "command -v python3": hay que
+# ejecutarlo de verdad y ver si responde.
+if ! python3 -c 'import sys' >/dev/null 2>&1; then
     echo ""
     separador
     echo "                   FALTA INSTALAR PYTHON 3"
     separador
     echo ""
     echo "   En la ventana que va a aparecer, presiona 'Instalar'."
+    echo "   La descarga tarda unos minutos."
     echo "   Cuando termine, vuelve a abrir este archivo."
     echo ""
-    echo "   Si no aparece nada, descargalo de:"
+    echo "   Si no aparece ninguna ventana, descargalo a mano de:"
     echo "   https://www.python.org/downloads/"
     echo ""
     separador
@@ -59,7 +64,10 @@ fi
 # programa un Escritorio y un Documentos VACIOS, sin dar ningun error.
 # La copia sale incompleta y nadie se entera. El programa lo repite
 # adentro y ademas avisa al final que carpetas no pudo leer.
-if [ ! -r "$HOME/Desktop" ] && [ ! -r "$HOME/Escritorio" ]; then
+# Ojo con el test: con Acceso total al disco denegado la carpeta sigue
+# figurando como legible. El bloqueo aparece recien al intentar LISTARLA,
+# asi que hay que probar un ls de verdad.
+if [ -d "$HOME/Desktop" ] && ! ls "$HOME/Desktop" >/dev/null 2>&1; then
     echo ""
     separador
     echo "               FALTA DARLE PERMISO A LA TERMINAL"

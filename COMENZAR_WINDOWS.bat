@@ -58,7 +58,15 @@ if "%OPCION%"=="2" goto :buscar_python
 
 REM Guardamos el usuario real antes de elevar: ya elevado,
 REM %USERPROFILE% pasa a ser el del administrador.
-echo %USERPROFILE%> "%~dp0sistema\_perfil.txt" 2>nul
+REM
+REM La redireccion va ADELANTE a proposito. Escrito al reves,
+REM   echo %USERPROFILE%> archivo
+REM cmd.exe lee el ultimo digito de la ruta pegado al > como un
+REM numero de descriptor. Con usuarios comunes como "ana2" o "pc1"
+REM interpretaba "2>" como redirigir errores y el archivo quedaba
+REM vacio: el programa perdia de vista al usuario real y guardaba
+REM el respaldo en el Escritorio del administrador.
+> "%~dp0sistema\_perfil.txt" echo %USERPROFILE%
 
 powershell -NoProfile -Command "Start-Process -FilePath '%~f0' -ArgumentList 'ELEVADO' -Verb RunAs" 2>nul
 if %errorlevel% equ 0 goto :salir

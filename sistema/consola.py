@@ -16,8 +16,11 @@ Publicado bajo GNU General Public License v2.0 (ver LICENSE).
 """
 
 import os
+import re
 import sys
 from typing import Optional, Sequence
+
+_SIN_COLOR = re.compile(r"\033\[[0-9;]*m")
 
 ANCHO = 72
 
@@ -90,7 +93,13 @@ class C:
 # ------------------------------------------------------------------
 
 def limpiar() -> None:
-    os.system("cls" if os.name == "nt" else "clear")
+    """Limpia la pantalla sin lanzar un proceso por cada banner, y sin
+    escupir "TERM environment variable not set" cuando TERM no existe."""
+    if not HAY_COLOR:
+        print("\n" * 3)
+        return
+    sys.stdout.write("\033[H\033[2J\033[3J")
+    sys.stdout.flush()
 
 
 def linea(car: str = "=") -> None:
@@ -137,12 +146,27 @@ def exito(texto: str) -> None:
 
 
 def barra(actual: int, total: int, ancho: int = 38) -> str:
+    """Barra de progreso. Ojo al usarla dentro de un %-30s: la cadena
+    trae codigos de color invisibles, asi que el relleno se calcula
+    sobre caracteres que no se ven y la linea queda desalineada. Para
+    eso esta ancho_visible()."""
     if total <= 0:
-        return " " * ancho
+        return "[" + " " * ancho + "]        "
     p = min(1.0, float(actual) / total)
     lleno = int(ancho * p)
     return "[" + C.VERDE + "#" * lleno + C.GRIS + "." * (ancho - lleno) + C.R \
            + "] %5.1f%%" % (p * 100)
+
+
+def ancho_visible(texto: str) -> int:
+    """Largo del texto sin contar los codigos de color."""
+    return len(_SIN_COLOR.sub("", texto))
+
+
+def rellenar(texto: str, ancho: int) -> str:
+    """Como "%-Ns" pero ignorando los codigos de color."""
+    falta = ancho - ancho_visible(texto)
+    return texto + " " * falta if falta > 0 else texto
 
 
 # ------------------------------------------------------------------

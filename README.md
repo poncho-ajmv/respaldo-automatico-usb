@@ -64,7 +64,7 @@ Python 3.11 que corre desde la propia USB. Mac y Linux ya vienen con Python.
 | | |
 |---|---|
 | **[1]** | **Copiar todo** — revisa todos los discos. Nada queda afuera. |
-| **[2]** | Copia rápida — solo Escritorio, Documentos, Descargas, Imágenes, Videos, Música, OneDrive, Dropbox y Google Drive. Reconoce los nombres en varios idiomas. |
+| **[2]** | Copia rápida — solo las carpetas personales: Escritorio, Documentos, Descargas, Imágenes, Videos, Música, Escaneos, OneDrive, Dropbox y Google Drive. Reconoce los nombres en varios idiomas. |
 | **[3]** | Elegir una carpeta a mano |
 | **[4]** | Solo revisar — cuenta y pesa todo sin copiar nada |
 | **[5]** | Continuar una copia que quedó a medias |
@@ -156,6 +156,10 @@ Los documentos se copian aunque pesen muy poco: un `.docx` recién creado ocupa
 ├── COMENZAR_MAC.command
 ├── COMENZAR_LINUX.sh
 ├── LEEME_PRIMERO.txt        instrucciones para quien recibe la USB
+├── README.md                esta página
+├── LICENSE                  GPL-2.0
+├── .gitignore               ignora los respaldos y el índice
+├── .gitattributes           fuerza CRLF en el .bat
 ├── sistema/
 │   ├── motor.py             escanear, copiar, verificar, reportar
 │   ├── consola.py           colores, preguntas, barras de progreso
@@ -177,12 +181,14 @@ Sin dependencias, sin entorno virtual, sin nada que instalar:
 python3 -m unittest discover pruebas -v
 ```
 
-Las 43 pruebas cubren, entre otras cosas, que los originales queden intactos,
+Las 57 pruebas cubren, entre otras cosas, que los originales queden intactos,
 que los nombres repetidos no se pisen, que una copia interrumpida continúe donde
 quedó, que las bases de versiones anteriores se migren, que las carpetas
 ilegibles queden registradas, que el disco lleno corte de inmediato, que el
-control profundo detecte un archivo dañado del mismo peso, y que revisar desde
-cero recupere lo que la primera pasada no pudo leer.
+control profundo detecte un archivo dañado del mismo peso, que revisar desde
+cero recupere lo que la primera pasada no pudo leer, que Ctrl+C guarde el
+avance sin duplicar nada, y que el programa nunca afirme que no falta nada
+cuando en realidad no puede saberlo.
 
 ---
 

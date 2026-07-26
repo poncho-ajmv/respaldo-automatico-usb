@@ -116,9 +116,20 @@ class TestNoTocaElOrigen(BasePrueba):
     def test_no_existe_ninguna_funcion_de_borrado_del_origen(self):
         with open(motor.__file__, encoding="utf-8") as f:
             fuente = f.read()
-        for peligrosa in ("shutil.move(", "shutil.rmtree(", "os.unlink("):
+        # Las unicas escrituras destructivas permitidas viven en el
+        # destino: os.remove de los ".enproceso" y os.replace del
+        # provisorio al definitivo. Nada mas.
+        for peligrosa in ("shutil.move(", "shutil.rmtree(", "os.unlink(",
+                          "os.rmdir(", "os.removedirs(", "os.truncate(",
+                          "shutil.copytree(", "os.chmod(", "os.utime("):
             self.assertNotIn(peligrosa, fuente,
-                             "motor.py no deberia poder borrar ni mover")
+                             "motor.py no deberia poder borrar ni modificar")
+        self.assertEqual(fuente.count("os.remove("), 2,
+                         "aparecio un borrado nuevo: revisa que sea solo "
+                         "sobre archivos .enproceso del destino")
+        self.assertEqual(fuente.count("os.replace("), 1,
+                         "aparecio un os.replace nuevo: revisa que sea solo "
+                         "sobre el archivo provisorio del destino")
 
 
 class TestNombresRepetidos(BasePrueba):
@@ -376,9 +387,9 @@ class TestVerificacion(BasePrueba):
         self.escanear()
         self.copiar()
         os.remove(os.path.join(self.destino, "Fotos", "a.jpg"))
-        ok, faltan, distintos, problemas = motor.verificar(self.destino)
-        self.assertEqual((ok, faltan, distintos), (0, 1, 0))
-        self.assertEqual(problemas[0][0], "FALTA")
+        r = motor.revisar(self.destino)
+        self.assertEqual((r.ok, r.faltan, r.distintos), (0, 1, 0))
+        self.assertEqual(r.problemas[0][0], "FALTA")
 
     def test_verificacion_profunda_detecta_contenido_cambiado(self):
         self.archivo("a.jpg", 30000)
@@ -387,10 +398,10 @@ class TestVerificacion(BasePrueba):
         copia = os.path.join(self.destino, "Fotos", "a.jpg")
         with open(copia, "r+b") as f:
             f.write(b"ROTO")
-        ok, faltan, distintos, _ = motor.verificar(self.destino, profundo=True)
-        self.assertEqual((ok, faltan, distintos), (0, 0, 1))
+        r = motor.revisar(self.destino, profundo=True)
+        self.assertEqual((r.ok, r.faltan, r.distintos), (0, 0, 1))
         # El control rapido, que solo mira el peso, no puede verlo:
-        self.assertEqual(motor.verificar(self.destino)[0], 1)
+        self.assertEqual(motor.revisar(self.destino).ok, 1)
 
 
 class TestHuellaDigital(BasePrueba):
@@ -583,6 +594,231 @@ class TestRevisarDesdeCeroConPermisos(BasePrueba):
         self.assertEqual(self.copiados(),
                          ["Fotos/importante.jpg", "Fotos/ok.jpg"])
         self.assertTrue(motor.revisar(self.destino).completa)
+
+
+class TestCtrlC(BasePrueba):
+    """Ctrl+C tiene que guardar el avance de verdad.
+
+    KeyboardInterrupt no es Exception sino BaseException, asi que se
+    escapaba de copiar() antes del commit: los archivos ya estaban
+    escritos en el disco pero quedaban anotados como pendientes, y al
+    continuar se copiaban de nuevo con nombre _2. La pantalla prometia
+    justo lo contrario.
+    """
+
+    def _copiar_cortando_en(self, n_archivos):
+        real = motor._copiar_archivo
+        llamadas = {"n": 0}
+
+        def con_corte(src, dst):
+            llamadas["n"] += 1
+            if llamadas["n"] > n_archivos:
+                raise KeyboardInterrupt
+            return real(src, dst)
+
+        motor._copiar_archivo = con_corte
+        try:
+            return self.copiar(lote=200)
+        finally:
+            motor._copiar_archivo = real
+
+    def test_no_se_escapa_de_copiar(self):
+        for i in range(10):
+            self.archivo("f%d.pdf" % i, 30000)
+        self.escanear()
+        resultado = self._copiar_cortando_en(3)   # antes: KeyboardInterrupt
+        self.assertTrue(resultado["cancelado"])
+        self.assertEqual(resultado["copiados"], 3)
+
+    def test_el_avance_queda_guardado(self):
+        for i in range(10):
+            self.archivo("f%d.pdf" % i, 30000)
+        self.escanear()
+        self._copiar_cortando_en(3)
+        conteo, _ = motor.estado_copia(self.destino)
+        self.assertEqual(conteo["copiado"], 3,
+                         "se perdio la tanda en curso")
+        self.assertEqual(conteo["pendiente"], 7)
+
+    def test_al_continuar_no_duplica(self):
+        for i in range(10):
+            self.archivo("f%d.pdf" % i, 30000)
+        self.escanear()
+        self._copiar_cortando_en(3)
+        segunda = self.copiar()
+        self.assertEqual(segunda["renombrados"], 0,
+                         "se copiaron dos veces los de la tanda cortada")
+        self.assertEqual(len(self.copiados()), 10)
+        self.assertTrue(motor.revisar(self.destino).completa)
+
+    def test_no_deja_el_pedazo_a_medias(self):
+        self.archivo("f.pdf", 30000)
+        self.escanear()
+        real = motor._copiar_archivo
+
+        def cortar_en_el_medio(src, dst):
+            with open(dst, "wb") as f:
+                f.write(b"a medias")
+            raise KeyboardInterrupt
+
+        motor._copiar_archivo = cortar_en_el_medio
+        try:
+            self.copiar()
+        finally:
+            motor._copiar_archivo = real
+        restos = [n for _c, _s, arch in os.walk(self.destino) for n in arch
+                  if n.endswith(motor.SUFIJO_PARCIAL)]
+        self.assertEqual(restos, [])
+
+
+class TestNoSeCopiaASiMismo(BasePrueba):
+    """En Mac y Linux la raiz "/" contiene a /Volumes, /media y /mnt,
+    asi que el recorrido entraba en la propia USB."""
+
+    def test_no_cruza_a_otro_disco(self):
+        self.archivo("a.jpg", 30000)
+        otro = os.path.join(self.origen, "montado")
+        os.makedirs(otro)
+        escribir(os.path.join(otro, "de_otro_disco.jpg"), 30000)
+
+        real = os.path.ismount
+        os.path.ismount = lambda p: os.path.abspath(p) == os.path.abspath(otro)
+        try:
+            escaneo = self.escanear()
+        finally:
+            os.path.ismount = real
+
+        self.assertEqual(escaneo.total_archivos, 1,
+                         "se metio en un disco que se recorre aparte")
+
+    def test_no_copia_la_carpeta_del_programa(self):
+        self.archivo("a.jpg", 30000)
+        programa = os.path.join(self.origen, "Copia_USB")
+        os.makedirs(programa)
+        escribir(os.path.join(programa, "manual.pdf"), 30000)
+        escaneo = motor.escanear([self.origen], self.destino,
+                                 excluir=[programa])
+        self.assertEqual(escaneo.total_archivos, 1)
+
+    def test_no_copia_el_destino_dentro_del_origen(self):
+        self.archivo("a.jpg", 30000)
+        destino_adentro = os.path.join(self.origen, "SEGURIDAD", "Resp")
+        motor.escanear([self.origen], destino_adentro)
+        motor.copiar(destino_adentro, plano=True)
+        # Un segundo pase no tiene que encontrar sus propias copias.
+        escaneo = motor.escanear([self.origen], destino_adentro)
+        self.assertEqual(escaneo.total_archivos, 1)
+
+
+class TestNoAfirmarDeMas(BasePrueba):
+    """El cartel de "NO FALTA NADA" solo puede salir cuando de verdad
+    no falta nada. Mentir ahi es lo peor que puede hacer un programa
+    de respaldo."""
+
+    def test_con_categorias_omitidas_no_esta_completa(self):
+        self.archivo("a.jpg", 30000)
+        self.archivo("b.pdf", 30000)
+        self.escanear()
+        motor.omitir_categorias(self.destino, ["Fotos"])
+        self.copiar()
+        r = motor.revisar(self.destino)
+        self.assertTrue(r.sin_fallas, "lo que se copio esta bien")
+        self.assertFalse(r.completa, "pero falta lo que el usuario excluyo")
+        self.assertIn("elegiste no copiar", r.motivo_incompleta)
+
+    def test_con_una_base_vacia_no_esta_completa(self):
+        r = motor.revisar(self.destino)
+        self.assertFalse(r.completa)
+        self.assertIn("ningun archivo anotado", r.motivo_incompleta)
+
+    def test_todo_bien_si_de_verdad_esta_todo(self):
+        self.archivo("a.jpg", 30000)
+        self.escanear()
+        self.copiar()
+        r = motor.revisar(self.destino)
+        self.assertTrue(r.completa)
+        self.assertIsNone(r.motivo_incompleta)
+
+
+class TestNoAfirmarDeMasConPermisos(BasePrueba):
+
+    def setUp(self):
+        super().setUp()
+        if os.name == "nt" or os.geteuid() == 0:
+            self.skipTest("los permisos POSIX no aplican aca")
+
+    def test_con_carpetas_ilegibles_no_esta_completa(self):
+        self.archivo("visible/a.jpg", 30000)
+        self.archivo("secreta/b.jpg", 30000)
+        secreta = os.path.join(self.origen, "secreta")
+        os.chmod(secreta, 0o000)
+        try:
+            self.escanear()
+            self.copiar()
+        finally:
+            os.chmod(secreta, 0o755)
+        r = motor.revisar(self.destino)
+        self.assertTrue(r.sin_fallas)
+        self.assertFalse(r.completa,
+                         "no se puede afirmar que este todo")
+        self.assertIn("no dejo leer", r.motivo_incompleta)
+        self.assertTrue(r.ilegibles)
+
+
+class TestArchivoModificado(BasePrueba):
+    """Un original editado despues del respaldo tiene que volver a la
+    cola. Antes el INSERT OR IGNORE lo daba por copiado para siempre."""
+
+    def test_se_vuelve_a_copiar_y_quedan_las_dos_versiones(self):
+        ruta = self.archivo("a.jpg", 30000)
+        self.escanear()
+        self.copiar()
+
+        escribir(ruta, 45000)                  # el usuario lo edito
+        os.utime(ruta, (2000000000, 2000000000))
+        escaneo = self.escanear()
+        self.assertEqual(escaneo.actualizados, 1)
+
+        self.copiar()
+        self.assertEqual(self.copiados(),
+                         ["Fotos/a.jpg", "Fotos/a_2.jpg"],
+                         "tienen que quedar las dos versiones")
+        self.assertTrue(motor.revisar(self.destino).completa)
+
+    def test_si_no_cambio_no_se_vuelve_a_copiar(self):
+        self.archivo("a.jpg", 30000)
+        self.escanear()
+        self.copiar()
+        self.assertEqual(self.escanear().actualizados, 0)
+        self.assertEqual(self.copiar()["copiados"], 0)
+
+
+class TestDaniadoQuedaJuntoAlBueno(BasePrueba):
+    """Preferimos que sobre una copia repetida a que falte algo: al
+    archivo daniado no se le toca ni un pelo."""
+
+    def test_quedan_los_dos_y_el_reporte_lo_anota(self):
+        self.archivo("a.jpg", 30000)
+        self.escanear()
+        self.copiar()
+        copia = os.path.join(self.destino, "Fotos", "a.jpg")
+        with open(copia, "r+b") as f:
+            f.seek(100)
+            f.write(b"DANIADO")
+
+        r = motor.revisar(self.destino, profundo=True)
+        motor.recuperar_faltantes(self.destino, r.problemas)
+        resultado = self.copiar()
+
+        self.assertEqual(self.copiados(),
+                         ["Fotos/a.jpg", "Fotos/a_2.jpg"],
+                         "no se borra ni se renombra el daniado")
+        ruta = motor.escribir_reporte(self.destino, resultado)
+        with open(ruta, encoding="utf-8") as f:
+            texto = f.read()
+        self.assertIn("APARECIERON DANIADAS", texto)
+        self.assertIn("a.jpg", texto)
+        self.assertTrue(motor.revisar(self.destino, profundo=True).completa)
 
 
 class TestUtilidades(unittest.TestCase):

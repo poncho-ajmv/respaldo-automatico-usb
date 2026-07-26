@@ -12,7 +12,7 @@ QUE BUSCA (75 tipos de archivo):
   Videos         mp4 avi mov wmv mkv mpg m4v 3gp webm vob...
   Documentos     doc docx docm dot dotx pdf txt rtf odt...
   Presentaciones ppt pptx pptm pps ppsx pot potx odp key
-  Excel          xls xlsx xlsm xlsb xlt xltx csv ods numbers
+  Hojas de calc. xls xlsx xlsm xlsb xlt xltx csv ods numbers
   Audio          mp3 wav m4a wma aac ogg flac
   Comprimidos    zip rar 7z
 
@@ -140,7 +140,7 @@ QUE BUSCA (75 tipos de archivo):
       Antes de arrancar te muestra en pantalla la lista de
       carpetas importantes que encontro, de cada usuario:
       Escritorio, Documentos, Descargas, Imagenes, Videos,
-      Musica, OneDrive, Dropbox y Google Drive.
+      Musica, Escaneos, OneDrive, Dropbox y Google Drive.
 
       Reconoce los nombres en varios idiomas, asi que da
       igual si la maquina dice "Escritorio" o "Desktop",
@@ -227,7 +227,7 @@ QUE BUSCA (75 tipos de archivo):
 
   No pasa nada. El avance se va guardando a medida que copia.
   Volves a abrir el programa, opcion [5], y continua donde
-  quedo.
+  quedo. Lo que ya se copio NO se copia de nuevo.
 
   Si el corte pasa justo en la mitad de un archivo, ese archivo
   a medias NO queda mezclado con los buenos: se guarda con
