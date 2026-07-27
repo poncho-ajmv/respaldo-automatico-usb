@@ -8,9 +8,14 @@ REGLA DE ORO DE ESTE ARCHIVO:
     los archivos originales. Ni siquiera esta programada.
     Es imposible perder un archivo del disco original.
 
-    La unica excepcion es _limpiar_parciales(), que borra
-    restos ".enproceso" DENTRO de la carpeta de destino.
-    Esos archivos los crea este mismo programa.
+    Las unicas excepciones estan DENTRO de la carpeta de
+    destino, sobre archivos que crea este mismo programa:
+      - _limpiar_parciales() borra los restos ".enproceso"
+        de una copia que se corto.
+      - descartar_destino_vacio() saca el indice y la carpeta
+        de un respaldo que quedo sin un solo archivo. Usa
+        os.rmdir, que falla si adentro hay cualquier cosa.
+    La prueba TestNoTocaElOrigen cuenta cada una.
 ============================================================
 Solo libreria estandar de Python 3.7+
 
@@ -39,12 +44,12 @@ __all__ = [
     "clonar_indice", "indice_vacio", "devolver_omitidos",
     "abrir_indice_lectura",
     "descartar_destino_vacio",
-    "carpetas_ilegibles", "estado_copia", "copias_anteriores",
+    "estado_copia", "copias_anteriores",
     "carpetas_personales", "carpeta_conocida", "discos_disponibles",
     "espacio_libre", "humano",
 ]
 
-VERSION = "2.2.1"
+VERSION = "2.3"
 
 NOMBRE_INDICE = "_indice_copia.db"
 SUFIJO_PARCIAL = ".enproceso"     # marca de copia a medias
@@ -491,23 +496,33 @@ def abrir_indice_lectura(carpeta_destino: str) -> Optional[sqlite3.Connection]:
         base = pathlib.Path(os.path.abspath(ruta)).as_uri()
         uri = base + ("?mode=ro" if hay_wal else "?mode=ro&immutable=1")
         con = sqlite3.connect(uri, uri=True)
+    except (sqlite3.Error, ValueError, OSError):
+        return None
+    try:
         con.execute("SELECT 1 FROM archivos LIMIT 1")
         return con
-    except (sqlite3.Error, ValueError, OSError):
+    except sqlite3.Error:
+        # En Windows un descriptor abierto sobre la base impide
+        # expulsar el pendrive: se cierra si o si.
+        con.close()
         return None
 
 
-def estado_copia(carpeta_destino: str) -> Tuple[Dict[str, int], int]:
-    """(conteo_por_estado, bytes_pendientes). Solo lectura.
+def estado_copia(carpeta_destino: str) -> Tuple[Dict[str, int], int, bool]:
+    """(conteo_por_estado, bytes_pendientes, se_pudo_leer). Solo lectura.
 
-    Si la copia no se puede leer devuelve todo en cero: es informacion
-    para mostrar en pantalla, no vale la pena tirar el programa abajo.
+    El tercer valor NO es un detalle. Antes, cuando el indice no se
+    podia leer, esto devolvia todo en cero, y la pantalla le mostraba
+    a la persona "copiados: 0" sobre un respaldo con miles de archivos
+    adentro. Un programa de respaldo que informa cero cuando en
+    realidad no sabe es el mismo pecado que este proyecto se propuso
+    evitar en todas las demas pantallas.
     """
     d = {"pendiente": 0, "copiado": 0, "error": 0, "omitido": 0}
     bytes_pend = 0
     con = abrir_indice_lectura(carpeta_destino)
     if con is None:
-        return d, bytes_pend
+        return d, bytes_pend, False
     try:
         for estado, n, b in con.execute(
                 "SELECT estado, COUNT(*), SUM(tamano) FROM archivos "
@@ -515,20 +530,11 @@ def estado_copia(carpeta_destino: str) -> Tuple[Dict[str, int], int]:
             d[estado] = n
             if estado == "pendiente":
                 bytes_pend = b or 0
+        return d, bytes_pend, True
     except sqlite3.Error:
-        pass
+        return d, bytes_pend, False
     finally:
         con.close()
-    return d, bytes_pend
-
-
-def carpetas_ilegibles(carpeta_destino: str) -> List[Tuple[str, str]]:
-    """Carpetas que el sistema no dejo leer durante el escaneo."""
-    con = abrir_indice(carpeta_destino)
-    filas = con.execute(
-        "SELECT ruta, motivo FROM omisiones ORDER BY id").fetchall()
-    con.close()
-    return filas
 
 
 def omitir_categorias(carpeta_destino: str,
@@ -964,7 +970,8 @@ def copiar(carpeta_destino: str,
     """
     Copia los pendientes en tandas. Graba el avance despues de cada
     tanda, asi que se puede cortar y continuar sin perder nada.
-    Usa shutil.copy2: LEE el original y ESCRIBE una copia nueva.
+    Usa _copiar_archivo(): LEE el original y ESCRIBE una copia nueva,
+    sacando de paso la huella digital con los bytes que ya pasan.
 
     plano=True  -> todos los archivos juntos dentro de cada tipo
     plano=False -> conserva las carpetas originales
@@ -1117,11 +1124,11 @@ class ResultadoRevision(object):
 
     __slots__ = ("por_categoria", "ok", "faltan", "distintos", "problemas",
                  "bytes_faltantes", "profundo", "sin_huella",
-                 "omitidos", "ilegibles", "perdidos")
+                 "omitidos", "ilegibles", "perdidos", "con_error")
 
     def __init__(self, por_categoria, ok, faltan, distintos, problemas,
                  bytes_faltantes, profundo, sin_huella,
-                 omitidos=0, ilegibles=(), perdidos=0):
+                 omitidos=0, ilegibles=(), perdidos=0, con_error=0):
         self.por_categoria = por_categoria   # [(cat, en_disco, en_copia)]
         self.ok = ok
         self.faltan = faltan
@@ -1137,6 +1144,11 @@ class ResultadoRevision(object):
         # Originales que el usuario borro de la computadora despues de
         # hacer el respaldo. No son un fallo de la copia.
         self.perdidos = perdidos
+        # Archivos que YA se intentaron copiar y fallaron con un motivo
+        # concreto (casi siempre permisos). Reintentarlos sin cambiar
+        # nada vuelve a fallar: van aparte para no ofrecerlos como si
+        # alcanzara con apretar el boton otra vez.
+        self.con_error = con_error
 
     @property
     def total_disco(self) -> int:
@@ -1205,7 +1217,7 @@ def revisar(carpeta_destino: str,
     total = con.execute(
         "SELECT COUNT(*) FROM archivos WHERE estado != 'omitido'").fetchone()[0]
     filas = con.execute(
-        "SELECT id, ruta, destino, tamano, categoria, estado, huella "
+        "SELECT id, ruta, destino, tamano, categoria, estado, huella, error "
         "FROM archivos WHERE estado != 'omitido' ORDER BY id")
     omitidos = con.execute(
         "SELECT COUNT(*) FROM archivos WHERE estado='omitido'").fetchone()[0]
@@ -1214,11 +1226,16 @@ def revisar(carpeta_destino: str,
 
     en_disco: Dict[str, int] = {}
     en_copia: Dict[str, int] = {}
+    # La lista se acota: con medio millon de archivos faltantes (un
+    # disco de destino desconectado, por ejemplo) eran otra vez ~100 MB
+    # en una maquina de 2 GB. Para mostrar y para reintentar alcanza
+    # con estos; el conteo de arriba sigue siendo el real.
+    TOPE_PROBLEMAS = 5000
     problemas: List[Tuple[str, str, int]] = []
-    ok = faltan = distintos = sin_huella = perdidos = 0
+    ok = faltan = distintos = sin_huella = perdidos = con_error = 0
     bytes_faltantes = 0
 
-    for i, (fid, origen, destino, tamano, cat, estado, huella) in \
+    for i, (fid, origen, destino, tamano, cat, estado, huella, err) in \
             enumerate(filas, 1):
         # Sin el modulo, con 200.000 archivos esto son 200.000
         # escrituras a pantalla y el dibujo tarda mas que la revision.
@@ -1241,7 +1258,17 @@ def revisar(carpeta_destino: str,
                 continue
             faltan += 1
             bytes_faltantes += tamano or 0
-            problemas.append(("FALTA", origen, fid))
+            # Los que YA se intentaron y fallaron con un motivo van
+            # marcados aparte: reintentarlos sin cambiar nada vuelve a
+            # fallar, y ofrecerlo como "la opcion recomendada" es una
+            # trampa. La pantalla muestra el motivo.
+            if len(problemas) < TOPE_PROBLEMAS:
+                if estado == "error":
+                    problemas.append(("ERROR: " + (err or "?"), origen, fid))
+                else:
+                    problemas.append(("FALTA", origen, fid))
+            if estado == "error":
+                con_error += 1
             continue
 
         try:
@@ -1264,14 +1291,15 @@ def revisar(carpeta_destino: str,
         else:
             distintos += 1
             bytes_faltantes += tamano or 0
-            problemas.append(("DIFERENTE", origen, fid))
+            if len(problemas) < TOPE_PROBLEMAS:
+                problemas.append(("DIFERENTE", origen, fid))
 
     con.close()
     por_categoria = sorted((c, n, en_copia.get(c, 0))
                            for c, n in en_disco.items())
     return ResultadoRevision(por_categoria, ok, faltan, distintos, problemas,
                              bytes_faltantes, profundo, sin_huella,
-                             omitidos, ilegibles, perdidos)
+                             omitidos, ilegibles, perdidos, con_error)
 
 
 def recuperar_faltantes(carpeta_destino: str,

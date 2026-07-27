@@ -380,12 +380,16 @@ def flujo(origenes, solo_revisar=False, automatico=False):
             return
 
     try:
-        resultado = _flujo_interno(origenes, destino, solo_revisar, automatico)
+        # _flujo_interno devuelve el destino FINAL, que puede no ser el
+        # que entro: si la copia no entraba, la persona pudo haberse
+        # mudado a otro disco. Sin eso, la limpieza de abajo apuntaba a
+        # la carpeta vieja (ya borrada) y encima la recreaba para
+        # volver a borrarla, dejando la nueva tirada.
+        destino = _flujo_interno(origenes, destino, solo_revisar, automatico)
         # Si se cancelo antes de copiar nada, no dejamos una carpeta
         # SEGURIDAD vacia dando vueltas en el Escritorio de la persona.
-        if not solo_revisar:
+        if destino and not solo_revisar:
             motor.descartar_destino_vacio(destino)
-        return resultado
     except motor.DestinoNoEscribible as e:
         print()
         ui.error(t("No se puede guardar la copia ahí."))
@@ -401,6 +405,12 @@ def flujo(origenes, solo_revisar=False, automatico=False):
 
 
 def _flujo_interno(origenes, destino, solo_revisar, automatico):
+    """Devuelve el destino FINAL, o None si se canceló.
+
+    Devuelve el destino y no un resultado porque la persona puede
+    haberse mudado a otro disco en el medio: quien llama necesita saber
+    dónde terminó la copia para poder limpiar lo que sobre.
+    """
     # --- Escaneo ---
     ui.banner()
     ui.titulo(t("PASO 1 de 3: revisando el disco"))
@@ -419,14 +429,14 @@ def _flujo_interno(origenes, destino, solo_revisar, automatico):
         print()
         ui.aviso(t("Cancelado por vos."))
         ui.pausa()
-        return
+        return destino
 
     print("\n")
     if escaneo.total_archivos == 0:
         ui.aviso(t("No se encontraron archivos para copiar."))
         mostrar_carpetas_ilegibles(escaneo)
         ui.pausa()
-        return
+        return destino
 
     ui.titulo(t("Esto es lo que se encontró"))
     print("    %-20s %10s %12s" % (t("TIPO"), t("ARCHIVOS"), t("PESO")))
@@ -448,12 +458,12 @@ def _flujo_interno(origenes, destino, solo_revisar, automatico):
                       "(iconos y miniaturas).")
                     % escaneo.salteados_por_tamano)
         ui.pausa()
-        return
+        return destino
 
     # --- Control de espacio ---
     destino, ya_filtro = resolver_espacio(destino, escaneo)
     if not destino:
-        return
+        return None
 
     # --- Como acomodar ---
     if automatico:
@@ -463,8 +473,9 @@ def _flujo_interno(origenes, destino, solo_revisar, automatico):
         ui.exito(t("respetando las carpetas con muchas fotos."))
         ui.exito(t("Si dos archivos se llaman igual se guardan los dos."))
         if not ui.si_no(t("¿Empezamos?")):
-            return
-        return _hacer_copia(destino, plano, escaneo)
+            return destino
+        _hacer_copia(destino, plano, escaneo)
+        return destino
 
     # Si ya eligió los tipos en la pantalla de "no hay espacio", no se
     # le vuelve a preguntar: preguntar dos veces dejaba cero archivos
@@ -493,8 +504,9 @@ def _flujo_interno(origenes, destino, solo_revisar, automatico):
     ui.exito(t("Recordá: esto COPIA. Los originales quedan intactos."))
     ui.exito(t("Si dos archivos se llaman igual se guardan los dos."))
     if not ui.si_no(t("¿Empezamos la copia?")):
-        return
-    return _hacer_copia(destino, plano, escaneo)
+        return destino
+    _hacer_copia(destino, plano, escaneo)
+    return destino
 
 
 MARGEN_ESPACIO = 1.05     # un 5% de aire para el indice y el reporte
@@ -825,9 +837,14 @@ def mostrar_por_que_falta(revision) -> None:
                     motor.humano(revision.bytes_faltantes)))
         print()
         for tipo, ruta, _fid in revision.problemas[:6]:
-            color = C.ROJO if tipo == "FALTA" else C.AMAR
-            print("    " + color + "%-11s" % ("[%s]" % tipo) + C.R + " "
-                  + C.GRIS + ui.ruta_corta(ruta, 54) + C.R)
+            if tipo.startswith("ERROR"):
+                print("    " + C.ROJO + "%-11s" % "[ERROR]" + C.R + " "
+                      + C.GRIS + ui.ruta_corta(ruta, 54) + C.R)
+                ui.gris("                %s" % t(tipo.split(": ", 1)[-1]))
+            else:
+                color = C.ROJO if tipo == "FALTA" else C.AMAR
+                print("    " + color + "%-11s" % ("[%s]" % tipo) + C.R + " "
+                      + C.GRIS + ui.ruta_corta(ruta, 54) + C.R)
         if len(revision.problemas) > 6:
             ui.gris(t("  ... y %d más. La lista completa está en el REPORTE.")
                     % (len(revision.problemas) - 6))
@@ -877,12 +894,25 @@ def menu_que_hacer(destino, revision):
     opciones = []
 
     if revision.problemas:
+        # Si TODOS los que faltan ya fallaron con un motivo, reintentar
+        # sin cambiar nada vuelve a fallar. Se ofrece igual, pero deja
+        # de ser la recomendada y se dice por que.
+        todos_con_error = revision.con_error >= len(revision.problemas)
+        notas = [t("Rápido: no vuelve a revisar el disco, "
+                   "ya sabe cuáles son.")]
+        if todos_con_error:
+            notas = [t("Ojo: estos ya fallaron una vez. Si no cambió"),
+                     t("nada, va a volver a pasar lo mismo.")]
+            if not ES_MAC:
+                notas.append(t("Probá cerrar y abrir como administrador."))
+            else:
+                notas.append(t("Probá darle Acceso total al disco a la "
+                               "Terminal."))
         opciones.append(("faltantes",
                          t("Copiar de nuevo solo los %d que faltan")
                          % len(revision.problemas),
-                         [t("Rápido: no vuelve a revisar el disco, "
-                            "ya sabe cuáles son.")],
-                         True))
+                         notas,
+                         not todos_con_error))
     opciones.append(("cero", t("Revisar todo desde cero"), [
         t("Vuelve a recorrer el disco entero y compara con lo que"),
         t("hay copiado. Encuentra también los archivos que la primera"),
@@ -1106,12 +1136,12 @@ def elegir_copia_anterior(titulo=None):
     else:
         for i, c in enumerate(candidatos, 1):
             print("    " + C.VERDE + "[%d]" % i + C.R + " %s" % c)
-            try:
-                d, _ = motor.estado_copia(c)
+            d, _b, legible = motor.estado_copia(c)
+            if legible:
                 ui.gris(t("       copiados: %d   pendientes: %d   errores: %d")
                         % (d["copiado"], d["pendiente"], d["error"]))
-            except motor.DestinoNoEscribible:
-                ui.gris(t("       (no se puede leer el estado de esta copia)"))
+            else:
+                ui.aviso(t("       (no se pudo leer el estado de esta copia)"))
         print("    " + C.ROJO + "[0]" + C.R + t("  Volver"))
         r = ui.preguntar(t("Número:"),
                          [str(i) for i in range(len(candidatos) + 1)])
@@ -1155,7 +1185,7 @@ def revisar_que_no_falte_nada():
 
 
 def _menu_copia_anterior(destino):
-    d, bytes_pend = motor.estado_copia(destino)
+    d, bytes_pend, _ok = motor.estado_copia(destino)
     print()
     print(t("    Pendientes: %d  (%s)") % (d["pendiente"], motor.humano(bytes_pend)))
     print(t("    Errores   : %d") % d["error"])

@@ -46,6 +46,10 @@ class Pantalla(unittest.TestCase):
             "pausa": consola.pausa,
             "banner": consola.banner,
             "libre": motor.espacio_libre,
+            # Varias pruebas la parchean. Sin restaurarla, la siguiente
+            # clase hereda un lambda que apunta a un temporal ya
+            # borrado, y la suite empieza a depender del orden.
+            "elegir_destino": interfaz.elegir_destino,
         }
 
         def preguntar(msg, opciones=None, defecto=None):
@@ -73,6 +77,7 @@ class Pantalla(unittest.TestCase):
             setattr(consola, nombre, self._originales[nombre])
             setattr(interfaz.ui, nombre, self._originales[nombre])
         motor.espacio_libre = self._originales["libre"]
+        interfaz.elegir_destino = self._originales["elegir_destino"]
         shutil.rmtree(self.tmp, ignore_errors=True)
 
     # --- ayudas ---
@@ -130,7 +135,7 @@ class TestResolverEspacio(Pantalla):
         destino, filtro = interfaz.resolver_espacio(self.destino, self.escaneo)
         self.assertEqual(destino, self.destino)
         self.assertTrue(filtro)
-        conteo, _ = motor.estado_copia(destino)
+        conteo, _b, _ok = motor.estado_copia(destino)
         self.assertEqual(conteo["pendiente"], 1)
         self.assertEqual(conteo["omitido"], 1)
 

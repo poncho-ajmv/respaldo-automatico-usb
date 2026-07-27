@@ -464,8 +464,8 @@ INGLES = {
         "No previous copies were found automatically.",
     "Escribí la ruta de la copia (o ENTER para volver):":
         "Type the path of the copy (or ENTER to go back):",
-    "       (no se puede leer el estado de esta copia)":
-        "       (the status of this copy cannot be read)",
+    "       (no se pudo leer el estado de esta copia)":
+        "       (the status of this copy could not be read)",
     "       copiados: %d   pendientes: %d   errores: %d":
         "       copied: %d   pending: %d   errors: %d",
     "Ahí no hay una copia de este programa.":
@@ -559,6 +559,13 @@ INGLES = {
     "Opcion no valida. Escribe una de: %s":
         "Not a valid option. Type one of: %s",
     "revisando": "checking",
+    "Ojo: estos ya fallaron una vez. Si no cambió":
+        "Careful: these already failed once. If nothing has",
+    "nada, va a volver a pasar lo mismo.": "changed, it will happen again.",
+    "Probá cerrar y abrir como administrador.":
+        "Try closing it and opening it as administrator.",
+    "Probá darle Acceso total al disco a la Terminal.":
+        "Try granting Full Disk Access to Terminal.",
     "Copia de seguridad portatil": "Portable backup",
     "por": "by",
     # mensajes que nacen en motor.py y se muestran tal cual

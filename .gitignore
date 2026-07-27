@@ -3,7 +3,6 @@
 #  jamas deberian terminar en un repositorio publico.
 # ------------------------------------------------------------
 SEGURIDAD/
-RESPALDOS/
 REPORTE.txt
 _indice_copia.db
 _indice_copia.db-wal
@@ -13,7 +12,8 @@ _indice_copia.db-shm
 #  Rastros que deja al ejecutarse
 # ------------------------------------------------------------
 sistema/_perfil.txt
-sistema/_revision_temporal/
+sistema/_idioma.txt
+ERROR.txt
 **/__pycache__/
 *.py[cod]
 
@@ -26,4 +26,3 @@ sistema/_revision_temporal/
 .Trashes
 Thumbs.db
 desktop.ini
-sistema/_idioma.txt

@@ -151,8 +151,8 @@ def exito(texto: str) -> None:
 def barra(actual: int, total: int, ancho: int = 38) -> str:
     """Barra de progreso. Ojo al usarla dentro de un %-30s: la cadena
     trae codigos de color invisibles, asi que el relleno se calcula
-    sobre caracteres que no se ven y la linea queda desalineada. Para
-    eso esta ancho_visible()."""
+    sobre caracteres que no se ven y la linea queda desalineada.
+    Concatenala aparte, o medila con ancho_visible()."""
     if total <= 0:
         return "[" + " " * ancho + "]        "
     p = min(1.0, float(actual) / total)
@@ -183,12 +183,6 @@ def ruta_corta(ruta: str, ancho: int = 58) -> str:
 def ancho_visible(texto: str) -> int:
     """Largo del texto sin contar los codigos de color."""
     return len(_SIN_COLOR.sub("", texto))
-
-
-def rellenar(texto: str, ancho: int) -> str:
-    """Como "%-Ns" pero ignorando los codigos de color."""
-    falta = ancho - ancho_visible(texto)
-    return texto + " " * falta if falta > 0 else texto
 
 
 # ------------------------------------------------------------------

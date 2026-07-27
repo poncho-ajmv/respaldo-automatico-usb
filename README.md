@@ -172,6 +172,7 @@ Los documentos se copian aunque pesen muy poco: un `.docx` recién creado ocupa
 ├── LICENSE                  GPL-2.0
 ├── .gitignore               ignora los respaldos y el índice
 ├── .gitattributes           fuerza CRLF en el .bat
+├── .github/workflows/       las pruebas en Windows, Mac y Linux
 ├── CONTRIBUTING.md          cómo colaborar, y la regla de oro
 ├── CHANGELOG.md
 ├── sistema/
@@ -198,7 +199,7 @@ Sin dependencias, sin entorno virtual, sin nada que instalar:
 python3 -m unittest discover pruebas -v
 ```
 
-Las 121 pruebas cubren, entre otras cosas, que los originales queden intactos,
+Las 126 pruebas cubren, entre otras cosas, que los originales queden intactos,
 que los nombres repetidos no se pisen, que una copia interrumpida continúe donde
 quedó, que las bases de versiones anteriores se migren, que las carpetas
 ilegibles queden registradas, que el disco lleno corte de inmediato, que el
@@ -224,11 +225,16 @@ puede tomar este trabajo, cerrarlo y venderlo como software propietario.
 
 ### Sobre el Python incluido
 
-La carpeta `sistema/python` contiene la distribución *embeddable* de **CPython
-3.11 para Windows x64**, tal como la publica [python.org](https://www.python.org/downloads/windows/).
-Es obra de la Python Software Foundation y se distribuye bajo la **PSF License**,
-cuyo texto viaja en `sistema/python/LICENSE.txt`. No es código de este proyecto y
-su licencia es independiente de la GPL que cubre el resto.
+La carpeta `sistema/python` contiene **CPython 3.11 para Windows x64**, obra de
+la Python Software Foundation, bajo la **PSF License** — su texto viaja en
+`sistema/python/LICENSE.txt`. No es código de este proyecto y su licencia es
+independiente de la GPL que cubre el resto.
+
+Se le quitaron `pip`, `setuptools` y los módulos que el programa no usa
+(`tkinter`, `idlelib`, `venv`, `test`, `distutils`, `lib2to3`): el programa
+funciona **solo con la librería estándar**, y así el paquete no arrastra
+licencias de terceros ni los ejecutables de `pip` que hacen saltar a algunos
+antivirus. Quedan 547 archivos y 30 MB.
 
 Va incluido a propósito: la gracia del programa es funcionar en la computadora de
 cualquiera, sin instalar nada y sin conexión a internet.

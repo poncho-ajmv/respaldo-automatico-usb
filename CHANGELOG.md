@@ -2,6 +2,45 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [2.3] — 2026-07-26
+
+### Cambiado
+
+- **Al Python incluido se le sacaron `pip` y `setuptools`**, y los módulos que
+  el programa no usa. Ni el programa ni las pruebas necesitan nada fuera de la
+  librería estándar, y así el paquete deja de arrastrar licencias de terceros
+  (MIT, Apache, MPL de `pip/_vendor`) que el README no declaraba, y los seis
+  ejecutables de `pip/_vendor/distlib` que hacen saltar a algunos antivirus.
+  De 1.472 archivos y 42 MB a 547 y 30 MB.
+
+### Nuevo
+
+- Cinco pruebas más: que leer el estado de un respaldo no cree archivos, que
+  se distinga "cero" de "no pude leer", que una base rota no rompa nada, y que
+  los archivos que fallaron por permisos se cuenten aparte y se recuperen si se
+  arregla el permiso. **126 pruebas en total.**
+
+### Arreglado
+
+- **Una copia ilegible se mostraba como vacía.** Si el índice no se podía leer,
+  la pantalla decía `copiados: 0` sobre un respaldo con miles de archivos.
+  Ahora distingue "cero" de "no pude leerlo" y lo dice.
+- **Mudarse de destino dejaba la carpeta nueva tirada.** La limpieza apuntaba
+  al destino viejo, porque el flujo interno reasignaba la variable en su propio
+  ámbito. Encima recreaba la carpeta vieja para volver a borrarla.
+- **"Copiar de nuevo los que faltan" se ofrecía como recomendada aunque no
+  pudiera funcionar.** Los archivos que ya habían fallado por permisos volvían
+  a la cola, fallaban igual, y la pantalla no decía por qué. Ahora se muestra
+  el motivo y deja de ser la opción recomendada cuando todos son de ese tipo.
+- La lista de problemas de `revisar()` no tenía tope: con medio millón de
+  archivos faltantes eran otra vez ~100 MB en una máquina de 2 GB.
+- `abrir_indice_lectura()` no cerraba la conexión si la base estaba corrupta.
+  En Windows un descriptor abierto impide expulsar el pendrive.
+- Dos comentarios de `motor.py` que ya no decían la verdad, justo en el archivo
+  donde se apoya la promesa del proyecto.
+- `ERROR.txt` al `.gitignore`: lo escribe el manejador de errores en la raíz y
+  contiene rutas personales.
+
 ## [2.2.1] — 2026-07-26
 
 ### Arreglado
@@ -63,7 +102,7 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 ### Nuevo
 
 - **Revisión final.** Al terminar de copiar, y también cuando se quiera desde la
-  opción **[7]** del menú, el programa recorre archivo por archivo y muestra una
+  opción **[7]** del menú (que en 2.2 pasó a ser la **[6]**), el programa recorre archivo por archivo y muestra una
   tabla comparando lo que hay en el disco con lo que hay en la copia, categoría
   por categoría.
 - **Huella digital de cada archivo, calculada mientras se copia.** Sale gratis:
@@ -121,6 +160,7 @@ Primera versión publicada. Copia de seguridad portátil en USB con Python
 embebido para Windows, índice SQLite para poder cortar y continuar, agrupación
 de álbumes, y conservación de todos los archivos repetidos.
 
+[2.3]: https://github.com/poncho-ajmv/seguridad-documentos/releases/tag/v2.3
 [2.2.1]: https://github.com/poncho-ajmv/seguridad-documentos/releases/tag/v2.2.1
 [2.2]: https://github.com/poncho-ajmv/seguridad-documentos/releases/tag/v2.2
 [2.1]: https://github.com/poncho-ajmv/seguridad-documentos/releases/tag/v2.1

@@ -201,12 +201,13 @@ QUE BUSCA (75 tipos de archivo):
   Si esta todo, sale el cartel de TODO COMPLETO y ya podes
   sacar la USB tranquilo.
 
-  Si falta algo, te ofrece:
+  Si falta algo, te ofrece estas opciones. Los numeros pueden
+  cambiar: el menu se arma con lo que hace falta en cada caso.
 
-     [1] Copiar de nuevo solo los que faltan.
+     - Copiar de nuevo solo los que faltan.
          Instantaneo: ya sabe cuales son.
 
-     [2] Revisar todo desde cero.
+     - Revisar todo desde cero.
          Vuelve a recorrer el disco entero. Encuentra tambien
          los archivos que la primera vez no se pudieron leer
          (por ejemplo si ahora lo abriste como administrador,
@@ -214,14 +215,19 @@ QUE BUSCA (75 tipos de archivo):
          aparecieron despues. Tarda lo mismo que la primera
          revision. Los que ya estan bien NO se vuelven a copiar.
 
-     [3] Comparar el contenido byte a byte.
+     - Comparar el contenido byte a byte.
          Detecta archivos daniados aunque pesen lo mismo.
 
-     [4] Volver a revisar y comparar de nuevo.
+     - Volver a revisar y comparar de nuevo.
          Mira la copia otra vez y muestra el resultado
          actualizado. Son segundos: no revisa el disco.
 
-     [5] Ver donde quedo el REPORTE.txt.
+     - Ver donde quedo el REPORTE.txt.
+
+  Si alguno fallo por permisos, la pantalla te dice el motivo y
+  NO te lo recomienda como primera opcion: reintentarlo sin
+  cambiar nada vuelve a fallar. Primero abri el programa como
+  administrador.
 
   Si borraste archivos de la computadora DESPUES de hacer el
   respaldo, el programa no los cuenta como faltantes: no hay

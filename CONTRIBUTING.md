@@ -26,7 +26,7 @@ copiarse bien.
 python3 -m unittest discover pruebas -v
 ```
 
-Las 121 pruebas tienen que pasar. Si arreglás un bug, sumá una prueba que falle
+Las 126 pruebas tienen que pasar. Si arreglás un bug, sumá una prueba que falle
 sin tu arreglo: así nadie lo vuelve a romper dentro de un año.
 
 ## El estilo de la casa
@@ -35,8 +35,10 @@ sin tu arreglo: así nadie lo vuelve a romper dentro de un año.
   Lo mantiene alguien que piensa en español.
 - **Los textos de pantalla se escriben en español y se envuelven en `t()`**, que
   los traduce. La traducción vive en `sistema/textos.py`, en ningún otro lado.
-- **Solo librería estándar.** Nada de `pip install`. El programa corre desde un
-  pendrive en la computadora de un desconocido, sin internet.
+- **Solo librería estándar.** Nada de `pip install`, ni de agregar nada a
+  `sistema/python`: de ahí se sacaron a propósito `pip` y `setuptools`. El
+  programa corre desde un pendrive en la computadora de un desconocido, sin
+  internet, y no debe arrastrar licencias de terceros.
 - **Python 3.7 o más nuevo.** Hay máquinas viejas dando vueltas.
 - **Los comentarios explican el porqué, no el qué.** `# suma uno` no sirve;
   `# BaseException y no Exception: si no, un Ctrl+C dejaba el pedazo tirado` sí.

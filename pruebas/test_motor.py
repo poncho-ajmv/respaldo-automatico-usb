@@ -287,7 +287,7 @@ class TestMigracionDeBasesViejas(BasePrueba):
 
     def test_no_pierde_los_datos_viejos(self):
         self._crear_base_vieja()
-        conteo, _ = motor.estado_copia(self.destino)
+        conteo, _b, _ok = motor.estado_copia(self.destino)
         self.assertEqual(conteo["copiado"], 1)
 
 
@@ -399,7 +399,7 @@ class TestOmitirCategorias(BasePrueba):
 
         motor.omitir_categorias(self.destino, ["Fotos"])
 
-        conteo, _ = motor.estado_copia(self.destino)
+        conteo, _b, _ok = motor.estado_copia(self.destino)
         self.assertEqual(conteo["copiado"], 2,
                          "el filtro borro del registro archivos ya copiados")
         self.assertEqual(conteo["omitido"], 0)
@@ -669,7 +669,7 @@ class TestCtrlC(BasePrueba):
             self.archivo("f%d.pdf" % i, 30000)
         self.escanear()
         self._copiar_cortando_en(3)
-        conteo, _ = motor.estado_copia(self.destino)
+        conteo, _b, _ok = motor.estado_copia(self.destino)
         self.assertEqual(conteo["copiado"], 3,
                          "se perdio la tanda en curso")
         self.assertEqual(conteo["pendiente"], 7)
@@ -1105,6 +1105,87 @@ class TestOriginalesBorrados(BasePrueba):
         os.remove(os.path.join(self.origen, "importante.pdf"))
         motor.revisar_desde_cero(self.destino)
         self.assertIn("Documentos/importante.pdf", self.copiados())
+
+
+class TestLecturaSinEscritura(BasePrueba):
+    """Mirar la lista de respaldos no puede modificarlos."""
+
+    def _indices(self):
+        return sorted(n for n in os.listdir(self.destino)
+                      if n.startswith(motor.NOMBRE_INDICE))
+
+    def test_leer_el_estado_no_toca_un_solo_byte(self):
+        """Ojo: el modo 'ro' de sqlite NO alcanza. Con la base en modo
+        WAL igual crea los archivos -wal y -shm al lado."""
+        self.archivo("a.jpg")
+        self.escanear()
+        self.copiar()
+        antes = self._indices()
+        motor.estado_copia(self.destino)
+        self.assertEqual(self._indices(), antes,
+                         "leer el estado creó archivos nuevos")
+
+    def test_dice_cuando_no_pudo_leer(self):
+        """Informar cero cuando en realidad no se sabe es el mismo
+        pecado que el programa evita en todas las demás pantallas."""
+        _d, _b, legible = motor.estado_copia(
+            os.path.join(self.tmp, "no_existe"))
+        self.assertFalse(legible)
+
+        self.archivo("a.jpg")
+        self.escanear()
+        self.copiar()
+        _d, _b, legible = motor.estado_copia(self.destino)
+        self.assertTrue(legible)
+
+    def test_una_base_rota_no_rompe_ni_deja_nada_abierto(self):
+        os.makedirs(self.destino, exist_ok=True)
+        with open(os.path.join(self.destino, motor.NOMBRE_INDICE), "wb") as f:
+            f.write(b"esto no es una base de datos")
+        _d, _b, legible = motor.estado_copia(self.destino)
+        self.assertFalse(legible)
+        self.assertIsNone(motor.abrir_indice_lectura(self.destino))
+
+
+class TestErroresYFaltantes(BasePrueba):
+    """Un archivo que ya falló por permisos no es lo mismo que uno que
+    simplemente falta: reintentarlo sin cambiar nada vuelve a fallar."""
+
+    def setUp(self):
+        super().setUp()
+        if os.name == "nt" or os.geteuid() == 0:
+            self.skipTest("los permisos POSIX no aplican aca")
+
+    def test_se_cuentan_aparte_y_dicen_el_motivo(self):
+        self.archivo("ok.jpg")
+        secreto = self.archivo("secreto.jpg")
+        self.escanear()
+        os.chmod(secreto, 0o000)
+        try:
+            self.copiar()
+        finally:
+            os.chmod(secreto, 0o644)
+
+        r = motor.revisar(self.destino)
+        self.assertEqual(r.con_error, 1)
+        self.assertEqual(r.faltan, 1)
+        tipo, _ruta, _fid = r.problemas[0]
+        self.assertTrue(tipo.startswith("ERROR"))
+        self.assertIn("permiso", tipo)
+
+    def test_si_se_arregla_el_permiso_se_recupera(self):
+        secreto = self.archivo("secreto.jpg")
+        self.escanear()
+        os.chmod(secreto, 0o000)
+        try:
+            self.copiar()
+        finally:
+            os.chmod(secreto, 0o644)
+
+        r = motor.revisar(self.destino)
+        motor.recuperar_faltantes(self.destino, r.problemas)
+        self.copiar()
+        self.assertTrue(motor.revisar(self.destino).completa)
 
 
 class TestUtilidades(unittest.TestCase):
