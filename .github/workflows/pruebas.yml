@@ -28,8 +28,8 @@ jobs:
           python-version: ${{ matrix.python }}
 
       - name: Comprobar que todo compila
-        # Solo el codigo propio: sistema/python es CPython embebido y
-        # usa sintaxis mas nueva que la de la matriz.
+        # Solo el codigo propio: sistema/python es el CPython que viaja
+        # en la USB y usa sintaxis mas nueva que la de esta matriz.
         run: >
           python -m compileall -q
           sistema/motor.py sistema/consola.py

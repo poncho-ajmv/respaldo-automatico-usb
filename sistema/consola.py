@@ -164,9 +164,10 @@ def barra(actual: int, total: int, ancho: int = 38) -> str:
 def ruta_corta(ruta: str, ancho: int = 58) -> str:
     """Acorta una ruta larga sin cortar por la mitad de una carpeta.
 
-    Cortar a lo bruto con ruta[-58:] dejaba cosas como
-    "-gauss/tmp/demo_4f39/origen/foto.jpg", que parece un error del
-    programa. Asi se ve "...\\origen\\Boda de Marta\\foto.jpg".
+    Cortar a lo bruto con ruta[-58:] partia por la mitad de una
+    palabra y dejaba cosas como "ers\\Marta\\Boda\\foto.jpg", que
+    parecen un error del programa. Asi se ve
+    "...\\Marta\\Boda de Marta\\foto.jpg".
     """
     if len(ruta) <= ancho:
         return ruta
