@@ -113,7 +113,8 @@ def menu_principal():
     ui.banner()
     print("  " + C.B + t("¿Qué querés hacer?") + C.R + "\n")
     print("    " + C.VERDE + C.B + "[1]" + C.R + "  " + C.B + t("COPIAR TODO") + C.R
-          + "   " + C.VERDE + t("← lo normal, empezá por acá") + C.R)
+          + "   " + C.VERDE
+          + t("%s lo normal, empezá por acá") % ui.flecha() + C.R)
     ui.gris(t("       Busca en TODO el disco: nada se queda afuera."))
     print()
     print("    " + C.VERDE + "[2]" + C.R + t("  Copia rápida ")
@@ -488,7 +489,7 @@ def _flujo_interno(origenes, destino, solo_revisar, automatico):
     ui.titulo(t("¿Cómo querés que queden los archivos?"))
     print("    " + C.VERDE + "[1]" + C.R
           + t("  Todos juntos por tipo, respetando álbumes   ")
-          + C.GRIS + t("← recomendado") + C.R)
+          + C.GRIS + t("%s recomendado") % ui.flecha() + C.R)
     ui.gris(t("       Las fotos sueltas van juntas en SEGURIDAD/Fotos/"))
     ui.gris(t("       Las carpetas con %d fotos o más se copian enteras,")
             % motor.UMBRAL_ALBUM)
@@ -545,7 +546,7 @@ def resolver_espacio(destino, escaneo):
         print()
         print("    " + C.VERDE + "[1]" + C.R + "  " + C.B
               + t("Guardar en otro lugar") + C.R + "   "
-              + C.VERDE + t("← recomendado") + C.R)
+              + C.VERDE + t("%s recomendado") % ui.flecha() + C.R)
         ui.gris(t("       Otro disco, otro pendrive, o una carpeta de la PC."))
         ui.gris(t("       No hay que volver a revisar el disco: lo encontrado"))
         ui.gris(t("       se lleva al lugar nuevo y la copia sigue igual."))
@@ -930,7 +931,8 @@ def menu_que_hacer(destino, revision):
     opciones.append(("reporte", t("Ver dónde está el REPORTE.txt"), [], False))
 
     for i, (_clave, titulo, notas, recomendada) in enumerate(opciones, 1):
-        marca = ("   " + C.VERDE + t("← recomendado") + C.R) if recomendada else ""
+        marca = ("   " + C.VERDE + t("%s recomendado") % ui.flecha()
+                 + C.R) if recomendada else ""
         print("    " + C.VERDE + "[%d]" % i + C.R + "  " + C.B + titulo
               + C.R + marca)
         for n in notas:
@@ -1286,7 +1288,7 @@ def elegir_idioma():
     actual = textos.idioma()
     del_sistema = textos.idioma_del_sistema()
     for i, (codigo, _nombre) in enumerate(textos.IDIOMAS, 1):
-        marca = C.VERDE + "  ←" + C.R if codigo == actual else ""
+        marca = C.VERDE + "  " + ui.flecha() + C.R if codigo == actual else ""
         nota = ""
         if codigo == del_sistema:
             nota = "   " + C.GRIS + t("Detectado del sistema") + C.R
@@ -1368,6 +1370,9 @@ def main():
 
 if __name__ == "__main__":
     try:
+        # Lo primero de todo: que ningun nombre de archivo raro del
+        # disco de la persona pueda tumbar el programa al imprimirlo.
+        ui.blindar_salida()
         main()
     except KeyboardInterrupt:
         print(t("\n\n  Saliendo...\n"))

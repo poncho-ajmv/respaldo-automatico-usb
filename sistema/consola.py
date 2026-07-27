@@ -186,6 +186,54 @@ def ancho_visible(texto: str) -> int:
     return len(_SIN_COLOR.sub("", texto))
 
 
+def blindar_salida() -> None:
+    """Que un nombre de archivo raro no pueda tumbar el programa.
+
+    La flecha era el caso facil: un caracter nuestro, en nuestro codigo.
+    El dificil lo pone el disco de la persona. El programa imprime
+    nombres de archivo y de carpeta mientras copia, y los mensajes de
+    error los escribe Windows en el idioma del sistema. Una sola carpeta
+    llamada  写真  o  Café ☕  en cualquier rincon del disco alcanza para
+    cortar el escaneo por la mitad con UnicodeEncodeError, cuando la
+    salida no va a una ventana sino a un archivo o a una tuberia.
+
+    backslashreplace, y no replace: si un nombre no se puede escribir,
+    que al menos se lea  \\u5199  y no un signo de pregunta. Perder un
+    caracter en pantalla es un detalle; perder el respaldo entero
+    porque alguien nombro una carpeta en japones, no.
+
+    Se llama al arrancar. Es lo unico del programa que toca sys.stdout.
+    """
+    for flujo in (sys.stdout, sys.stderr):
+        try:
+            flujo.reconfigure(errors="backslashreplace")
+        except (AttributeError, ValueError, OSError):
+            # AttributeError: Python 3.6, o una salida que no es un
+            # TextIOWrapper. En los dos casos no hay nada que hacer y
+            # tampoco hay que romper por eso.
+            pass
+
+
+def flecha() -> str:
+    """La flecha  ←  , o  "<--"  si la consola no la puede escribir.
+
+    U+2190 no existe en cp1252 ni en cp850, que es lo que usa Windows
+    cuando la salida no va a una ventana sino a un archivo o a una
+    tuberia. Ahi la flecha no se ve fea: revienta el programa entero con
+    UnicodeEncodeError en medio de dibujar el menu. Le pasaba a las
+    pruebas automaticas de Windows, que corren con la salida redirigida.
+
+    Se calcula en cada llamada y no una sola vez al importar, porque
+    sys.stdout puede cambiar despues (las pruebas lo reemplazan, y el
+    lanzador de Windows recien fija la pagina de codigos al arrancar).
+    """
+    try:
+        "←".encode(getattr(sys.stdout, "encoding", None) or "utf-8")
+        return "←"
+    except (LookupError, UnicodeEncodeError, TypeError, ValueError):
+        return "<--"
+
+
 # ------------------------------------------------------------------
 #  Preguntas
 # ------------------------------------------------------------------

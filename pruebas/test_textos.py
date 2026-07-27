@@ -121,6 +121,52 @@ class TestReglaDelYN(unittest.TestCase):
                     self.assertIn("[y/n]", en)
 
 
+class TestConsolaDeWindows(unittest.TestCase):
+    """Ningún texto puede traer un carácter que Windows no sepa escribir.
+
+    La consola de Windows en castellano trabaja en cp850. Cuando la
+    salida no va a una ventana sino a una tubería o a un archivo —que es
+    como corren las pruebas automáticas— Python usa esa página de
+    códigos, y un carácter que no esté en la tabla no se ve raro: tumba
+    el programa entero con UnicodeEncodeError, a mitad de un menú.
+
+    Pasó con la flecha  ←  (U+2190), que no existe ni en cp850 ni en
+    cp1252. Por eso la flecha ya no vive en el diccionario: la pone
+    consola.flecha(), que la cambia por "<--" cuando no entra.
+    """
+
+    def test_ninguna_frase_se_sale_de_cp850(self):
+        for idioma, tabla in textos.TRADUCCIONES.items():
+            for es, en in tabla.items():
+                for frase in (es, en):
+                    try:
+                        frase.encode("cp850")
+                    except UnicodeEncodeError as e:
+                        self.fail(
+                            "en %s, %r no se puede escribir en una consola "
+                            "de Windows: %r" % (idioma, frase,
+                                                frase[e.start:e.end]))
+
+    def test_la_flecha_se_degrada_sola(self):
+        import io
+
+        import consola
+        original = sys.stdout
+        abiertos = []
+        try:
+            for codificacion, esperada in (("utf-8", "←"), ("cp850", "<--")):
+                sys.stdout = io.TextIOWrapper(io.BytesIO(),
+                                              encoding=codificacion)
+                abiertos.append(sys.stdout)
+                self.assertEqual(consola.flecha(), esperada)
+            sys.stdout = None            # pytest y compañía a veces lo dejan así
+            self.assertEqual(consola.flecha(), "←")
+        finally:
+            sys.stdout = original
+            for f in abiertos:
+                f.close()
+
+
 class TestIdioma(unittest.TestCase):
 
     def setUp(self):

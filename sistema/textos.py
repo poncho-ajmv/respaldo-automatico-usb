@@ -63,7 +63,7 @@ INGLES = {
     # --- Menu principal ---
     "¿Qué querés hacer?": "What would you like to do?",
     "COPIAR TODO": "COPY EVERYTHING",
-    "← lo normal, empezá por acá": "← the usual one, start here",
+    "%s lo normal, empezá por acá": "%s the usual one, start here",
     "       Busca en TODO el disco: nada se queda afuera.":
         "       Searches the WHOLE disk: nothing is left out.",
     "  Copia rápida ": "  Quick copy ",
@@ -250,7 +250,7 @@ INGLES = {
         "How should the files be arranged?",
     "  Todos juntos por tipo, respetando álbumes   ":
         "  All together by type, keeping albums   ",
-    "← recomendado": "← recommended",
+    "%s recomendado": "%s recommended",
     "       Las fotos sueltas van juntas en SEGURIDAD/Fotos/":
         "       Loose photos go together in SEGURIDAD/Fotos/",
     "       Las carpetas con %d fotos o más se copian enteras,":

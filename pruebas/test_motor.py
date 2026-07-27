@@ -21,6 +21,7 @@ import sqlite3
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(
     os.path.abspath(__file__))), "sistema"))
@@ -35,6 +36,139 @@ def escribir(ruta, tamano):
     with open(ruta, "wb") as f:
         f.write(b"x" * tamano)
     return ruta
+
+
+class TestVersionMinima(unittest.TestCase):
+    """El README promete Python 3.7. Que sea verdad.
+
+    La CI corre 3.8 y 3.12, porque 3.7 ya no se puede instalar en las
+    maquinas de GitHub. Esto no reemplaza correr las pruebas en 3.7:
+    solo comprueba la gramatica, no que las funciones de la libreria
+    existan en esa version. Pero agarra lo que se cuela sin pensar —una
+    f-string con =, un walrus, un match— que es como se rompe siempre la
+    compatibilidad hacia atras.
+    """
+
+    def test_todo_se_lee_con_la_gramatica_de_37(self):
+        import ast
+        carpeta = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        for sub in ("sistema", "pruebas"):
+            for nombre in sorted(os.listdir(os.path.join(carpeta, sub))):
+                if not nombre.endswith(".py"):
+                    continue
+                ruta = os.path.join(carpeta, sub, nombre)
+                with open(ruta, "rb") as f:
+                    fuente = f.read()
+                try:
+                    ast.parse(fuente, filename=ruta, feature_version=(3, 7))
+                except SyntaxError as e:
+                    self.fail("%s usa sintaxis que 3.7 no entiende: %s"
+                              % (nombre, e))
+
+
+class TestCosasDeWindows(unittest.TestCase):
+    """Lo que solo se rompe en Windows, probado desde cualquier lado.
+
+    El autor tiene un Mac. Todo lo que dependa de una máquina Windows
+    para descubrirse se descubre tarde, y ya pasó una vez.
+    """
+
+    def test_una_copia_en_carpeta_de_red_se_puede_leer(self):
+        """Path.as_uri() pone el nombre del servidor donde va la
+        autoridad de la URI, y sqlite rechaza cualquier autoridad que no
+        sea vacía. Sin esto, TODA copia guardada en una carpeta de red
+        de Windows aparecía como "no se pudo leer el estado"."""
+        import pathlib
+        cruda = pathlib.PureWindowsPath(
+            "\\\\NAS\\respaldos\\_indice_copia.db").as_uri()
+        self.assertEqual(cruda, "file://NAS/respaldos/_indice_copia.db")
+
+        with self.assertRaises(sqlite3.OperationalError):
+            sqlite3.connect(cruda + "?mode=ro", uri=True)
+
+        self.assertEqual(motor._sin_autoridad(cruda),
+                         "file:////NAS/respaldos/_indice_copia.db")
+
+        # Y que la forma arreglada abra de verdad, no solo que el texto
+        # quede lindo: se arma una base real y se la abre con las cuatro
+        # barras, que es lo que sqlite documenta para las rutas de red.
+        carpeta = tempfile.mkdtemp(prefix="pruebas_red_")
+        self.addCleanup(shutil.rmtree, carpeta, True)
+        ruta = os.path.join(carpeta, "a.db")
+        sqlite3.connect(ruta).execute("CREATE TABLE t (x)")
+        cuatro = motor._sin_autoridad("file://" + ruta.lstrip("/"))
+        self.assertTrue(cuatro.startswith("file:////"))
+        con = sqlite3.connect(cuatro + "?mode=ro&immutable=1", uri=True)
+        self.addCleanup(con.close)
+        self.assertEqual(con.execute("SELECT COUNT(*) FROM t").fetchone()[0], 0)
+
+    def test_una_ruta_con_letra_de_unidad_no_se_toca(self):
+        import pathlib
+        for ruta in ("C:\\Users\\Ana\\_indice_copia.db",):
+            uri = pathlib.PureWindowsPath(ruta).as_uri()
+            self.assertEqual(motor._sin_autoridad(uri), uri)
+
+    def _error_de_windows(self, codigo, errno_posix=13):
+        class ErrorDeWindows(OSError):
+            pass
+        e = ErrorDeWindows(errno_posix, "mensaje de Windows")
+        e.winerror = codigo
+        return e
+
+    def test_un_archivo_abierto_en_word_no_es_falta_de_permiso(self):
+        """Windows manda ERROR_SHARING_VIOLATION como EACCES. La persona
+        leía "sin permiso para leerlo", cerraba, abría como
+        administrador, y volvía a fallar igual: el .docx seguía abierto
+        en Word."""
+        msg = motor._mensaje_error(self._error_de_windows(32))
+        self.assertIn("abierto en otro programa", msg)
+
+    def test_una_ruta_larga_no_es_un_archivo_que_desaparecio(self):
+        """ERROR_FILENAME_EXCED_RANGE llega como ENOENT."""
+        msg = motor._mensaje_error(self._error_de_windows(206, errno.ENOENT))
+        self.assertEqual(msg, motor.MUY_LARGO)
+
+    def test_sin_winerror_manda_el_errno_de_siempre(self):
+        e = OSError(errno.ENOSPC, "no space left")
+        self.assertIn("se lleno", motor._mensaje_error(e))
+
+    def _windows_con(self, atributos):
+        """Finge Windows y una carpeta con esos atributos. Anota en la
+        lista que devuelve cada vez que alguien pregunta por ismount."""
+        llamadas = []
+
+        class Stat:
+            st_file_attributes = atributos
+
+        parches = [
+            mock.patch.object(os, "name", "nt"),
+            mock.patch.object(os, "stat", lambda p, follow_symlinks=True: Stat()),
+            mock.patch.object(os.path, "ismount",
+                              lambda p: llamadas.append(p) or True),
+        ]
+        for p in parches:
+            p.start()
+            self.addCleanup(p.stop)
+        return llamadas
+
+    def test_una_carpeta_comun_de_windows_no_paga_el_getvolumepathname(self):
+        """ismount() de Windows llama a GetVolumePathName, que sobre una
+        unidad de red desconectada espera el timeout. Preguntarlo una vez
+        por carpeta al recorrer C: entero son cientos de miles."""
+        llamadas = self._windows_con(0)
+        self.assertFalse(motor._es_otro_disco("C:\\", "Users"))
+        self.assertEqual(llamadas, [], "pregunto por una carpeta comun")
+
+    def test_un_volumen_montado_en_una_carpeta_si_se_detecta(self):
+        """Windows deja montar un disco adentro de una carpeta NTFS
+        vacia. Si el recorrido cruza ahi, cuenta todo dos veces, y si el
+        destino del respaldo queda alcanzable por dos caminos el programa
+        se copia adentro de si mismo."""
+        llamadas = self._windows_con(motor.FILE_ATTRIBUTE_REPARSE_POINT)
+        self.assertTrue(motor._es_otro_disco("C:\\", "Datos"))
+        # os.path.join une con el separador de ESTA maquina, no con el de
+        # Windows: la prueba corre igual en Mac, en Linux y en Windows.
+        self.assertEqual(llamadas, [os.path.join("C:\\", "Datos")])
 
 
 class BasePrueba(unittest.TestCase):
@@ -710,6 +844,10 @@ class TestNoSeCopiaASiMismo(BasePrueba):
     asi que el recorrido entraba en la propia USB."""
 
     def test_no_cruza_a_otro_disco(self):
+        if os.name == "nt":
+            self.skipTest("en Windows cada disco tiene su letra: no hay "
+                          "puntos de montaje que cruzar, y por eso el motor "
+                          "ni pregunta")
         self.archivo("a.jpg", 30000)
         otro = os.path.join(self.origen, "montado")
         os.makedirs(otro)

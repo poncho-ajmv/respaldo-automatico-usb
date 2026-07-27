@@ -49,7 +49,7 @@ __all__ = [
     "espacio_libre", "humano",
 ]
 
-VERSION = "2.3"
+VERSION = "2.3.1"
 
 NOMBRE_INDICE = "_indice_copia.db"
 SUFIJO_PARCIAL = ".enproceso"     # marca de copia a medias
@@ -228,11 +228,37 @@ def tam_minimo(categoria: str) -> int:
     return TAM_MINIMO_POR_CATEGORIA.get(categoria, TAM_MINIMO_DEFECTO)
 
 
+# Windows marca con este atributo las carpetas que en realidad son
+# otra cosa: un volumen montado adentro de una carpeta, o una junction.
+FILE_ATTRIBUTE_REPARSE_POINT = 0x400
+
+
 def _es_otro_disco(carpeta: str, subcarpeta: str) -> bool:
-    """True si 'subcarpeta' es el punto de montaje de otro disco."""
+    """True si 'subcarpeta' es el punto de montaje de otro disco.
+
+    En Windows se pregunta solo cuando la carpeta esta marcada como
+    punto de reanalisis. No es un atajo cosmetico: ismount() de Windows
+    no son dos stat como en POSIX, llama a GetVolumePathName, que sobre
+    una unidad de red desconectada se queda esperando el timeout.
+    Preguntarlo una vez por carpeta al recorrer un disco entero son
+    cientos de miles de llamadas.
+
+    Y preguntarlo hace falta igual: es cierto que cada disco tiene su
+    letra y que os.walk("C:\\") no se mete en D: solo, pero Windows deja
+    montar un volumen DENTRO de una carpeta NTFS vacia (C:\\Datos), y ahi
+    el recorrido cruza igual. Peor todavia si el destino del respaldo
+    resulta alcanzable por dos caminos: la proteccion de no copiarse a
+    si mismo compara texto de rutas, no volumenes, y el programa
+    terminaria copiando el respaldo adentro del respaldo.
+    """
+    p = os.path.join(carpeta, subcarpeta)
     try:
-        return os.path.ismount(os.path.join(carpeta, subcarpeta))
-    except (OSError, ValueError):
+        if os.name == "nt":
+            atributos = os.stat(p, follow_symlinks=False).st_file_attributes
+            if not atributos & FILE_ATTRIBUTE_REPARSE_POINT:
+                return False
+        return os.path.ismount(p)
+    except (OSError, ValueError, AttributeError):
         return False
 
 
@@ -467,6 +493,33 @@ def copias_anteriores(carpeta_base: str) -> List[str]:
     return salida
 
 
+def _uri_de_archivo(ruta: str) -> str:
+    """La ruta como URI file:, incluidas las carpetas de red de Windows.
+
+    Path.as_uri() traduce  \\\\NAS\\respaldos\\x.db  a
+    "file://NAS/respaldos/x.db", y ese "NAS" queda en el lugar de la
+    autoridad de la URI. sqlite solo acepta autoridad vacia o
+    "localhost": con cualquier otra corta con "invalid uri authority" y
+    no abre nada. El resultado era que TODA copia guardada en una
+    carpeta de red aparecia como "no se pudo leer el estado".
+
+    La forma correcta es autoridad vacia y la ruta empezando por dos
+    barras: file:////NAS/respaldos/x.db
+    """
+    return _sin_autoridad(pathlib.Path(os.path.abspath(ruta)).as_uri())
+
+
+def _sin_autoridad(uri: str) -> str:
+    """Pasa la maquina de la autoridad de la URI a la ruta.
+
+    Va aparte para poder probarlo desde Mac y desde Linux, donde no hay
+    forma de construir una ruta \\\\NAS\\... de verdad.
+    """
+    if uri.startswith("file://") and not uri.startswith("file:///"):
+        return "file:////" + uri[len("file://"):]
+    return uri
+
+
 def abrir_indice_lectura(carpeta_destino: str) -> Optional[sqlite3.Connection]:
     """Abre el indice SIN tocarlo. Devuelve None si no se puede.
 
@@ -493,7 +546,7 @@ def abrir_indice_lectura(carpeta_destino: str) -> Optional[sqlite3.Connection]:
     # leer sin el daria numeros viejos. En ese caso se abre normal.
     hay_wal = os.path.exists(ruta + "-wal")
     try:
-        base = pathlib.Path(os.path.abspath(ruta)).as_uri()
+        base = _uri_de_archivo(ruta)
         uri = base + ("?mode=ro" if hay_wal else "?mode=ro&immutable=1")
         con = sqlite3.connect(uri, uri=True)
     except (sqlite3.Error, ValueError, OSError):
@@ -892,7 +945,12 @@ def _limpiar_parciales(carpeta_destino: str) -> int:
     este mismo programa. Jamas toca nada del disco original.
     """
     borrados = 0
-    for carpeta, _sub, archivos in os.walk(carpeta_destino,
+    # ruta_larga tambien en el recorrido, no solo en el remove: sin el
+    # prefijo, en Windows el recorrido se corta en los 260 caracteres y
+    # los restos de los subarboles hondos (los que deja plano=False, que
+    # copia el arbol original entero) no se borraban nunca. El onerror
+    # que se traga todo hacia que no se notara.
+    for carpeta, _sub, archivos in os.walk(ruta_larga(carpeta_destino),
                                            onerror=lambda e: None):
         for n in archivos:
             if n.endswith(SUFIJO_PARCIAL):
@@ -945,20 +1003,42 @@ def _huella_de(ruta: str) -> str:
     return h.hexdigest()
 
 
+MUY_LARGO = "la ruta es demasiado larga"
+DEMASIADO_GRANDE = ("el archivo es mas grande de lo que admite el formato "
+                    "del disco destino (FAT32 no acepta mas de 4 GB)")
+
+# Codigos de Windows. No tienen equivalente en errno: Windows los mete
+# todos en ENOENT o EACCES, asi que sin esta tabla la persona ve "el
+# archivo ya no esta (lo borraron o movieron)" cuando en realidad la
+# ruta paso los 260 caracteres, o "sin permiso para leerlo" cuando en
+# realidad el archivo esta abierto en Word. Justo en Windows, que es
+# donde esos dos casos pasan todo el tiempo.
+WINERROR = {
+    32:  "el archivo esta abierto en otro programa: cerralo y reintenta",
+    33:  "el archivo esta abierto en otro programa: cerralo y reintenta",
+    111: MUY_LARGO,     # ERROR_BUFFER_OVERFLOW
+    206: MUY_LARGO,     # ERROR_FILENAME_EXCED_RANGE
+    223: DEMASIADO_GRANDE,   # ERROR_FILE_TOO_LARGE
+}
+
+
 def _mensaje_error(e: Exception) -> str:
     """Traduce los errores del sistema a algo que se entienda."""
     if isinstance(e, OSError):
+        # Primero Windows: su errno es demasiado grueso y miente.
+        propio = WINERROR.get(getattr(e, "winerror", None))
+        if propio:
+            return propio
         if e.errno == errno.ENOSPC:
             return "el disco de destino se lleno"
         if e.errno == errno.EFBIG:
-            return ("el archivo es mas grande de lo que admite el formato "
-                    "del disco destino (FAT32 no acepta mas de 4 GB)")
+            return DEMASIADO_GRANDE
         if e.errno in (errno.EACCES, errno.EPERM):
             return "sin permiso para leerlo"
         if e.errno == errno.ENOENT:
             return "el archivo ya no esta (lo borraron o movieron)"
         if e.errno == errno.ENAMETOOLONG:
-            return "la ruta es demasiado larga"
+            return MUY_LARGO
     return str(e)[:250]
 
 
@@ -1460,7 +1540,7 @@ def escribir_reporte(carpeta_destino: str,
         "WHERE estado='copiado'").fetchone()
     con.close()
 
-    with open(ruta, "w", encoding="utf-8") as f:
+    with open(ruta_larga(ruta), "w", encoding="utf-8") as f:
         f.write("REPORTE DE COPIA - SEGURIDAD DOCUMENTOS\n")
         f.write("=" * 55 + "\n")
         f.write("Fecha: %s\n" % datetime.now().strftime("%d/%m/%Y %H:%M"))

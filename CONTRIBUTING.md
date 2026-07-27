@@ -26,8 +26,11 @@ copiarse bien.
 python3 -m unittest discover pruebas -v
 ```
 
-Las 126 pruebas tienen que pasar. Si arreglás un bug, sumá una prueba que falle
+Las 137 pruebas tienen que pasar. Si arreglás un bug, sumá una prueba que falle
 sin tu arreglo: así nadie lo vuelve a romper dentro de un año.
+
+Y comprobá que la prueba falla **antes** del arreglo. Una prueba que nunca se
+vio en rojo no prueba nada.
 
 ## El estilo de la casa
 
@@ -39,7 +42,14 @@ sin tu arreglo: así nadie lo vuelve a romper dentro de un año.
   `sistema/python`: de ahí se sacaron a propósito `pip` y `setuptools`. El
   programa corre desde un pendrive en la computadora de un desconocido, sin
   internet, y no debe arrastrar licencias de terceros.
-- **Python 3.7 o más nuevo.** Hay máquinas viejas dando vueltas.
+- **Python 3.7 o más nuevo.** Hay máquinas viejas dando vueltas. Una prueba
+  relee todo el código con la gramática de 3.7 y falla si se cuela un walrus o
+  una f-string con `=`. La CI corre 3.8 y 3.12, que es lo más viejo que las
+  máquinas de GitHub todavía saben instalar.
+- **Nada que la consola de Windows no pueda escribir.** Las pruebas de pantalla
+  escriben en `cp850`: un carácter fuera de esa tabla —una flecha `←`, una
+  comilla tipográfica— no queda feo, tumba el programa con `UnicodeEncodeError`
+  a mitad de un menú. Si necesitás uno, degradalo como hace `consola.flecha()`.
 - **Los comentarios explican el porqué, no el qué.** `# suma uno` no sirve;
   `# BaseException y no Exception: si no, un Ctrl+C dejaba el pedazo tirado` sí.
 - **Sin emojis** en la interfaz: muchas consolas de Windows los muestran como

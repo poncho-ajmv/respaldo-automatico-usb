@@ -201,7 +201,7 @@ Sin dependencias, sin entorno virtual, sin nada que instalar:
 python3 -m unittest discover pruebas -v
 ```
 
-Las 126 pruebas cubren, entre otras cosas, que los originales queden intactos,
+Las 137 pruebas cubren, entre otras cosas, que los originales queden intactos,
 que los nombres repetidos no se pisen, que una copia interrumpida continúe donde
 quedó, que las bases de versiones anteriores se migren, que las carpetas
 ilegibles queden registradas, que el disco lleno corte de inmediato, que el
@@ -210,9 +210,18 @@ cero recupere lo que la primera pasada no pudo leer, que Ctrl+C guarde el
 avance sin duplicar nada, y que el programa nunca afirme que no falta nada
 cuando en realidad no puede saberlo.
 
+Hay un grupo aparte para lo que **solo se rompe en Windows**, que es la máquina
+que el autor no tiene: que un respaldo con archivos llamados `写真.jpg` se copie
+entero con la consola en `cp850`, que una copia guardada en una carpeta de red
+se pueda leer, que un archivo abierto en Word no se reporte como falta de
+permiso, y que una ruta de más de 260 caracteres no se reporte como un archivo
+que desapareció.
+
 `test_interfaz.py` prueba las pantallas sin abrir ninguna: reemplaza las tres
 funciones que hablan con el usuario por un guion de teclas y después comprueba
-que el estado haya quedado como corresponde.
+que el estado haya quedado como corresponde. Escribe en `cp850` —la página de
+códigos de una consola de Windows en castellano— así que un carácter que
+Windows no sepa escribir falla también en Mac y en Linux.
 
 ---
 

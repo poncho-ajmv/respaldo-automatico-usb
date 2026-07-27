@@ -67,8 +67,15 @@ class Pantalla(unittest.TestCase):
             setattr(consola, nombre, fn)
             setattr(interfaz.ui, nombre, fn)
 
+        # A propósito en cp850 y no en UTF-8: es la página de códigos de
+        # una consola de Windows en castellano, y la salida de las
+        # pruebas de Windows va a una tubería, donde Python usa la
+        # página de códigos en vez de escribir por la API de consola.
+        # Así, cualquier carácter que Windows no pueda escribir revienta
+        # acá, en Mac y en Linux, y no tres días después en un pendrive
+        # ajeno. (Pasó: la flecha ← tiraba abajo doce pruebas.)
         self._salida = sys.stdout
-        sys.stdout = open(os.devnull, "w")
+        sys.stdout = open(os.devnull, "w", encoding="cp850", errors="strict")
 
     def tearDown(self):
         sys.stdout.close()
@@ -327,6 +334,44 @@ class TestMenuPrincipal(Pantalla):
     def test_enter_solo_elige_la_recomendada(self):
         self.teclas("1")
         self.assertEqual(interfaz.menu_principal(), "1")
+
+
+class TestNombresQueWindowsNoSabeEscribir(Pantalla):
+    """Una carpeta en japonés no puede cortar un respaldo.
+
+    Los textos del programa los controlamos nosotros; los nombres de
+    archivo los pone el disco de la persona. En una consola de Windows
+    —cp850— imprimir  写真  revienta con UnicodeEncodeError igual que
+    reventaba la flecha, solo que en medio del escaneo y sin que nadie
+    haya escrito nada raro: alcanza con tener una carpeta con un nombre
+    en otro alfabeto en cualquier rincón del disco.
+
+    Por eso el programa arranca llamando a blindar_salida(). Acá se hace
+    lo mismo que hace el arranque, y después se copia de verdad.
+    """
+
+    def setUp(self):
+        super().setUp()
+        consola.blindar_salida()
+
+    def test_copia_entera_con_nombres_de_otro_alfabeto(self):
+        raros = ["写真.jpg", "Café ☕.jpg", "Résumé—2024.pdf", "Ελλάδα.png"]
+        for nombre in raros:
+            self.archivo(nombre)
+
+        escaneo = self.escanear()
+        self.assertEqual(escaneo.total_archivos, len(raros))
+
+        # Las mismas funciones que dibujan el progreso en la pantalla
+        # real, no unas de mentira.
+        motor.copiar(self.destino, progreso=interfaz.mostrar_copia)
+        interfaz.mostrar_escaneo(4, 4, 120000, os.path.join(self.origen, "写真"))
+
+        copiados = []
+        for raiz, _dirs, archivos in os.walk(self.destino):
+            copiados.extend(archivos)
+        for nombre in raros:
+            self.assertIn(nombre, copiados, "no llegó %r" % nombre)
 
 
 if __name__ == "__main__":

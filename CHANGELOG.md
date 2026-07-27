@@ -2,6 +2,79 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [2.3.1] — 2026-07-26
+
+### Arreglado
+
+- **La flecha `←` podía tumbar el programa en Windows.** U+2190 no
+  existe en cp850 ni en cp1252, las páginas de códigos de la consola de
+  Windows. Cuando la salida no va a una ventana sino a una tubería o a
+  un archivo, Python usa esa página de códigos, y el carácter no se ve
+  raro: corta el programa con `UnicodeEncodeError` a mitad de dibujar un
+  menú. Ahora la pone `consola.flecha()`, que la cambia por `<--`
+  cuando la consola no la puede escribir. Lo encontró la primera corrida
+  de GitHub Actions: los seis trabajos de Windows fallaban, doce pruebas
+  cada uno, y Mac y Linux pasaban.
+- **El mismo error, pero con los nombres de archivo de la persona.** La
+  flecha era el caso fácil: un carácter nuestro, en nuestro código. El
+  difícil lo pone el disco. Una sola carpeta llamada `写真` o `Café ☕`
+  en cualquier rincón cortaba el escaneo por la mitad, sin que nadie
+  hubiera escrito nada raro. Ahora el programa arranca blindando la
+  salida: un nombre que la consola no pueda escribir se ve raro en
+  pantalla, pero no se lleva puesto el respaldo.
+- **Las copias guardadas en una carpeta de red de Windows aparecían
+  todas como "no se pudo leer el estado".** `Path.as_uri()` traduce
+  `\\NAS\respaldos` a `file://NAS/respaldos`, y SQLite rechaza cualquier
+  URI que traiga una máquina en el lugar de la autoridad. En Mac y en
+  Linux el recurso está montado en `/Volumes` y la URI sale normal, así
+  que no pasaba nunca.
+- **"Sin permiso para leerlo" cuando el archivo estaba abierto en
+  Word.** Windows manda `ERROR_SHARING_VIOLATION` como `EACCES`, así que
+  la persona cerraba el programa, lo abría como administrador —que es lo
+  que el propio programa le sugiere— y fallaba igual. Ahora dice que
+  cierre el archivo. Lo mismo con las rutas de más de 260 caracteres,
+  que llegaban como "el archivo ya no está (lo borraron o movieron)".
+- **Los restos `.enproceso` de los subárboles hondos no se borraban
+  nunca en Windows**: el recorrido de limpieza no llevaba el prefijo de
+  ruta larga y se cortaba en los 260 caracteres, y el manejador de
+  errores que se traga todo hacía que no se notara. El `REPORTE.txt`
+  tampoco se podía escribir en un destino hondo.
+
+### Cambiado
+
+- **En Windows, `os.path.ismount()` se pregunta solo donde puede dar que
+  sí.** Esa función no son dos `stat` como en Mac o Linux: llama a
+  `GetVolumePathName`, que sobre una unidad de red desconectada espera el
+  timeout — una vez por carpeta, al recorrer un disco entero, son
+  cientos de miles de llamadas. Ahora se pregunta únicamente cuando la
+  carpeta está marcada como punto de reanálisis, que es lo que Windows
+  usa para un volumen montado dentro de una carpeta. Y hay que seguir
+  preguntando: es cierto que cada disco tiene su letra, pero un volumen
+  montado en `C:\Datos` hace que el recorrido cruce igual, y si el
+  destino queda alcanzable por dos caminos el programa termina copiando
+  el respaldo adentro del respaldo.
+
+### Nuevo
+
+- **Las pruebas de pantalla ahora escriben en cp850**, la página de
+  códigos de una consola de Windows en castellano. Cualquier carácter
+  que Windows no pueda escribir revienta en Mac y en Linux también, en
+  vez de aparecer tres días después en un pendrive ajeno.
+- **Once pruebas más**, casi todas de cosas que solo se rompen en
+  Windows y que hasta ahora hacía falta una máquina Windows para
+  descubrir: que ninguna frase de ningún idioma se salga de cp850, que
+  la flecha se degrade sola, que un respaldo con archivos llamados
+  `写真.jpg` o `Café ☕.jpg` se copie entero con la consola en cp850, que
+  una copia en una carpeta de red se pueda leer de verdad, que un
+  archivo abierto en Word no se reporte como falta de permiso, que una
+  ruta larga no se reporte como un archivo que desapareció, y que un
+  volumen montado dentro de una carpeta se siga detectando sin pagar el
+  `GetVolumePathName` en todas las demás. **137 pruebas en total.**
+- **Una prueba relee todo el código con la gramática de 3.7**, que es la
+  versión que promete el README. La CI corre 3.8 y 3.12 porque 3.7 ya no
+  se puede instalar en las máquinas de GitHub, así que sin esto la
+  promesa no la comprobaba nadie.
+
 ## [2.3] — 2026-07-26
 
 ### Cambiado
@@ -160,6 +233,7 @@ Primera versión publicada. Copia de seguridad portátil en USB con Python
 embebido para Windows, índice SQLite para poder cortar y continuar, agrupación
 de álbumes, y conservación de todos los archivos repetidos.
 
+[2.3.1]: https://github.com/poncho-ajmv/respaldo-automatico-usb/releases/tag/v2.3.1
 [2.3]: https://github.com/poncho-ajmv/respaldo-automatico-usb/releases/tag/v2.3
 [2.2.1]: https://github.com/poncho-ajmv/respaldo-automatico-usb/releases/tag/v2.2.1
 [2.2]: https://github.com/poncho-ajmv/respaldo-automatico-usb/releases/tag/v2.2
