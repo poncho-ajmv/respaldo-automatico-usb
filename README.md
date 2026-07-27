@@ -1,13 +1,15 @@
 # SEGURIDAD DOCUMENTOS
 
-**Copia de seguridad portátil, para gente que no sabe de computadoras.**
+**Respaldo automático en USB de fotos, videos y documentos importantes.**
+Para gente que no sabe de computadoras.
 
 ![Licencia](https://img.shields.io/badge/licencia-GPL--2.0-blue)
 ![Python](https://img.shields.io/badge/python-3.7%2B-green)
 ![Plataformas](https://img.shields.io/badge/Windows%20%7C%20macOS%20%7C%20Linux-lightgrey)
 ![Sin dependencias](https://img.shields.io/badge/dependencias-ninguna-brightgreen)
 
-> **In English:** A portable USB backup tool for non-technical people. Copy this
+> **In English:** Automatic USB backup of photos, videos and important
+> documents, for non-technical people. Copy this
 > folder to a flash drive, plug it into any computer, and double-click one file.
 > It finds every photo, video, document, spreadsheet, presentation and audio file
 > on the machine and copies them into a single organized folder. It never

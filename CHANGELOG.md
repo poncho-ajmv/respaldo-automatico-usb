@@ -160,8 +160,8 @@ Primera versión publicada. Copia de seguridad portátil en USB con Python
 embebido para Windows, índice SQLite para poder cortar y continuar, agrupación
 de álbumes, y conservación de todos los archivos repetidos.
 
-[2.3]: https://github.com/poncho-ajmv/seguridad-documentos/releases/tag/v2.3
-[2.2.1]: https://github.com/poncho-ajmv/seguridad-documentos/releases/tag/v2.2.1
-[2.2]: https://github.com/poncho-ajmv/seguridad-documentos/releases/tag/v2.2
-[2.1]: https://github.com/poncho-ajmv/seguridad-documentos/releases/tag/v2.1
-[2.0]: https://github.com/poncho-ajmv/seguridad-documentos/releases/tag/v2.0
+[2.3]: https://github.com/poncho-ajmv/respaldo-automatico-usb/releases/tag/v2.3
+[2.2.1]: https://github.com/poncho-ajmv/respaldo-automatico-usb/releases/tag/v2.2.1
+[2.2]: https://github.com/poncho-ajmv/respaldo-automatico-usb/releases/tag/v2.2
+[2.1]: https://github.com/poncho-ajmv/respaldo-automatico-usb/releases/tag/v2.1
+[2.0]: https://github.com/poncho-ajmv/respaldo-automatico-usb/releases/tag/v2.0

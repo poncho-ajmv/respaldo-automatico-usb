@@ -1388,7 +1388,7 @@ if __name__ == "__main__":
         print()
         print("  Si te vuelve a pasar, adjuntá ese archivo en / If it")
         print("  happens again, attach that file at:")
-        print("  https://github.com/poncho-ajmv/seguridad-documentos/issues")
+        print("  https://github.com/poncho-ajmv/respaldo-automatico-usb/issues")
         try:
             input("\n  Presiona ENTER para cerrar / Press ENTER to close...")
         except Exception:
