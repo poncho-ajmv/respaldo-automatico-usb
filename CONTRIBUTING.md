@@ -26,7 +26,7 @@ copiarse bien.
 python3 -m unittest discover pruebas -v
 ```
 
-Las 137 pruebas tienen que pasar. Si arreglás un bug, sumá una prueba que falle
+Las 139 pruebas tienen que pasar. Si arreglás un bug, sumá una prueba que falle
 sin tu arreglo: así nadie lo vuelve a romper dentro de un año.
 
 Y comprobá que la prueba falla **antes** del arreglo. Una prueba que nunca se

@@ -102,6 +102,25 @@ class TestCosasDeWindows(unittest.TestCase):
         self.addCleanup(con.close)
         self.assertEqual(con.execute("SELECT COUNT(*) FROM t").fetchone()[0], 0)
 
+    def test_el_python_portable_incluye_sus_modulos_nativos(self):
+        """*.py[cod] tambien coincide con .pyd. Si el .gitignore no
+        hace una excepcion, el Python local funciona pero el ZIP de
+        GitHub pierde justo los modulos binarios que necesita."""
+        dlls = os.path.join(os.path.dirname(motor.__file__), "python", "DLLs")
+        esperados = {
+            "_asyncio.pyd", "_bz2.pyd", "_ctypes.pyd", "_decimal.pyd",
+            "_elementtree.pyd", "_hashlib.pyd", "_lzma.pyd",
+            "_multiprocessing.pyd", "_overlapped.pyd", "_queue.pyd",
+            "_socket.pyd", "_sqlite3.pyd", "_ssl.pyd", "_uuid.pyd",
+            "_zoneinfo.pyd", "pyexpat.pyd", "select.pyd",
+            "unicodedata.pyd", "winsound.pyd",
+        }
+        faltantes = sorted(n for n in esperados
+                           if not os.path.isfile(os.path.join(dlls, n)))
+        self.assertEqual(faltantes, [],
+                         "el Python portable esta incompleto: %s"
+                         % ", ".join(faltantes))
+
     def test_una_ruta_con_letra_de_unidad_no_se_toca(self):
         import pathlib
         for ruta in ("C:\\Users\\Ana\\_indice_copia.db",):
@@ -198,7 +217,12 @@ class BasePrueba(unittest.TestCase):
         salida = []
         for carpeta, _sub, archivos in os.walk(self.destino):
             for n in archivos:
-                if n.endswith(".db") or n == "REPORTE.txt":
+                # SQLite puede conservar los auxiliares -wal y -shm
+                # despues de cerrar la ultima conexion (por ejemplo,
+                # desde SQLite 3.51). Son parte del indice del respaldo,
+                # no archivos copiados desde el origen.
+                if n.startswith(motor.NOMBRE_INDICE) \
+                        or n == "REPORTE.txt":
                     continue
                 completa = os.path.join(carpeta, n)
                 salida.append(os.path.relpath(completa, self.destino))
@@ -1348,6 +1372,36 @@ class TestUtilidades(unittest.TestCase):
         self.assertNotIn(":", motor._limpiar_nombre('Viaje: Cancun'))
         self.assertNotIn("/", motor._limpiar_nombre("a/b"))
         self.assertTrue(motor._limpiar_nombre("..."))
+
+    def test_encuentra_montajes_de_linux_dentro_del_usuario(self):
+        """Linux monta normalmente en /run/media/ana/USB, dos niveles
+        por debajo. Devolver /run/media/ana no sirve: no es un montaje
+        y el escaneo evita cruzar al USB que vive adentro."""
+        directorios = {
+            "/Volumes", "/media", "/media/ana", "/media/ana/MEMORIA",
+            "/mnt", "/run/media",
+        }
+
+        def listar(ruta):
+            return {
+                "/Volumes": [],
+                "/media": ["ana"],
+                "/media/ana": ["MEMORIA"],
+                "/mnt": [],
+                "/run/media": [],
+            }.get(ruta, [])
+
+        with mock.patch.object(os, "name", "posix"), \
+                mock.patch.object(os.path, "isdir",
+                                  side_effect=lambda p: p in directorios), \
+                mock.patch.object(os, "listdir", side_effect=listar), \
+                mock.patch.object(os.path, "ismount",
+                                  side_effect=lambda p:
+                                  p == "/media/ana/MEMORIA"):
+            discos = motor.discos_disponibles()
+
+        self.assertIn("/media/ana/MEMORIA", discos)
+        self.assertNotIn("/media/ana", discos)
 
 
 class TestDestinoNoEscribible(BasePrueba):

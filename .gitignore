@@ -16,6 +16,10 @@ sistema/_idioma.txt
 ERROR.txt
 **/__pycache__/
 *.py[cod]
+# Los .pyd son modulos nativos del Python portable de Windows, no
+# cache de este proyecto. Sin esta excepcion, el patron de arriba
+# tambien los ignora y el Python que baja de GitHub queda incompleto.
+!sistema/python/DLLs/*.pyd
 
 # ------------------------------------------------------------
 #  Basura de los sistemas operativos

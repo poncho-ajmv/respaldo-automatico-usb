@@ -217,8 +217,22 @@ def discos_disponibles() -> List[str]:
                 try:
                     for d in sorted(os.listdir(base)):
                         p = os.path.join(base, d)
-                        if os.path.isdir(p):
+                        if not os.path.isdir(p):
+                            continue
+                        if os.path.ismount(p):
                             encontrados.append(p)
+                            continue
+                        # Linux suele montar los pendrives en
+                        # /media/usuario/USB o /run/media/usuario/USB.
+                        # El primer nivel es solo la carpeta del usuario;
+                        # listar unicamente ese nivel dejaba el disco real
+                        # afuera y el escaneo no podia entrar porque evita
+                        # cruzar puntos de montaje a proposito.
+                        for nombre in sorted(os.listdir(p)):
+                            montaje = os.path.join(p, nombre)
+                            if os.path.isdir(montaje) \
+                                    and os.path.ismount(montaje):
+                                encontrados.append(montaje)
                 except OSError:
                     pass
     return encontrados

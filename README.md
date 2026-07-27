@@ -201,7 +201,7 @@ Sin dependencias, sin entorno virtual, sin nada que instalar:
 python3 -m unittest discover pruebas -v
 ```
 
-Las 137 pruebas cubren, entre otras cosas, que los originales queden intactos,
+Las 139 pruebas cubren, entre otras cosas, que los originales queden intactos,
 que los nombres repetidos no se pisen, que una copia interrumpida continúe donde
 quedó, que las bases de versiones anteriores se migren, que las carpetas
 ilegibles queden registradas, que el disco lleno corte de inmediato, que el

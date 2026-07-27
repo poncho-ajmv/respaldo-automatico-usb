@@ -2,6 +2,31 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [Sin publicar]
+
+### Arreglado
+
+- **El Python portable de Windows quedaba incompleto al descargar el
+  repositorio.** El patrón `*.py[cod]` del `.gitignore` también coincidía
+  con los 19 módulos nativos `.pyd`, entre ellos `_sqlite3.pyd`. Estaban
+  en la carpeta de trabajo original, pero Git no los incluía en un clon
+  nuevo ni en el ZIP de GitHub. Ahora tienen una excepción explícita y
+  una prueba comprueba que estén los 19.
+- **Catorce pruebas fallaban con SQLite 3.51 aunque la copia estuviera
+  bien.** Esa versión puede conservar `_indice_copia.db-wal` y
+  `_indice_copia.db-shm` después de cerrar la conexión. El ayudante de
+  las pruebas ahora reconoce todo archivo que pertenece al índice como
+  metadato, en vez de contarlo como un documento respaldado.
+- **Linux no encontraba pendrives montados dentro de la carpeta del
+  usuario**, como `/run/media/ana/MEMORIA`. Solo miraba el primer nivel
+  (`/run/media/ana`), que no es el punto de montaje real y no se puede
+  recorrer sin cruzar al otro disco. Ahora reconoce ambos esquemas.
+
+### Nuevo
+
+- Dos pruebas de distribución y detección de discos. **139 pruebas en
+  total.**
+
 ## [2.3.1] — 2026-07-26
 
 ### Arreglado
