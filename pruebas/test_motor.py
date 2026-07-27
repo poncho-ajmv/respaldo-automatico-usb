@@ -89,16 +89,19 @@ class TestCosasDeWindows(unittest.TestCase):
         self.assertEqual(motor._sin_autoridad(cruda),
                          "file:////NAS/respaldos/_indice_copia.db")
 
-        # Y que la forma arreglada abra de verdad, no solo que el texto
-        # quede lindo: se arma una base real y se la abre con las cuatro
-        # barras, que es lo que sqlite documenta para las rutas de red.
+        # Y que el mismo ayudante abra de verdad una base local en la
+        # plataforma donde corre la prueba. No se puede fingir una UNC
+        # contra un archivo temporal: en Windows D:\... necesita una URI
+        # file:///D:/..., mientras que en POSIX /tmp/... usa file:///tmp/...
         carpeta = tempfile.mkdtemp(prefix="pruebas_red_")
         self.addCleanup(shutil.rmtree, carpeta, True)
         ruta = os.path.join(carpeta, "a.db")
-        sqlite3.connect(ruta).execute("CREATE TABLE t (x)")
-        cuatro = motor._sin_autoridad("file://" + ruta.lstrip("/"))
-        self.assertTrue(cuatro.startswith("file:////"))
-        con = sqlite3.connect(cuatro + "?mode=ro&immutable=1", uri=True)
+        creadora = sqlite3.connect(ruta)
+        creadora.execute("CREATE TABLE t (x)")
+        creadora.commit()
+        creadora.close()
+        uri_local = motor._uri_de_archivo(ruta)
+        con = sqlite3.connect(uri_local + "?mode=ro&immutable=1", uri=True)
         self.addCleanup(con.close)
         self.assertEqual(con.execute("SELECT COUNT(*) FROM t").fetchone()[0], 0)
 
@@ -1377,8 +1380,13 @@ class TestUtilidades(unittest.TestCase):
         """Linux monta normalmente en /run/media/ana/USB, dos niveles
         por debajo. Devolver /run/media/ana no sirve: no es un montaje
         y el escaneo evita cruzar al USB que vive adentro."""
+        # Aunque se finja os.name="posix", os.path sigue siendo ntpath
+        # cuando esta prueba corre en Windows. Construir las rutas con el
+        # mismo os.path que usa el motor mantiene coherente la simulacion.
+        usuario = os.path.join("/media", "ana")
+        memoria = os.path.join(usuario, "MEMORIA")
         directorios = {
-            "/Volumes", "/media", "/media/ana", "/media/ana/MEMORIA",
+            "/Volumes", "/media", usuario, memoria,
             "/mnt", "/run/media",
         }
 
@@ -1386,7 +1394,7 @@ class TestUtilidades(unittest.TestCase):
             return {
                 "/Volumes": [],
                 "/media": ["ana"],
-                "/media/ana": ["MEMORIA"],
+                usuario: ["MEMORIA"],
                 "/mnt": [],
                 "/run/media": [],
             }.get(ruta, [])
@@ -1397,11 +1405,11 @@ class TestUtilidades(unittest.TestCase):
                 mock.patch.object(os, "listdir", side_effect=listar), \
                 mock.patch.object(os.path, "ismount",
                                   side_effect=lambda p:
-                                  p == "/media/ana/MEMORIA"):
+                                  p == memoria):
             discos = motor.discos_disponibles()
 
-        self.assertIn("/media/ana/MEMORIA", discos)
-        self.assertNotIn("/media/ana", discos)
+        self.assertIn(memoria, discos)
+        self.assertNotIn(usuario, discos)
 
 
 class TestDestinoNoEscribible(BasePrueba):
