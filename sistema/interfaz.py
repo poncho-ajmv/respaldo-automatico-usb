@@ -30,6 +30,24 @@ RAIZ = os.path.dirname(BASE)                                         # raiz de l
 CARPETA_PRINCIPAL = "SEGURIDAD"
 ES_MAC = sys.platform == "darwin"
 
+# ------------------------------------------------------------------
+#  El contrato de las pantallas de revision
+# ------------------------------------------------------------------
+#
+# Todas las pantallas de la revision devuelven SIEMPRE lo mismo: un par
+#
+#     (SEGUIR, revision)  ->  mostra esta revision
+#     (SEGUIR, None)      ->  volve a calcularla vos
+#     (SALIR,  None)      ->  el usuario se quiere ir
+#
+# Antes cada una devolvia tres cosas distintas segun el caso: un objeto,
+# None, o la palabra "salir". Andaba, pero quien la llamaba terminaba
+# comparando un objeto contra un texto, y agregar una rama nueva ahi
+# tenia todas las papeletas de salir mal sin que ninguna prueba se
+# entere. Lo cubre pruebas/test_interfaz.py.
+SEGUIR = "seguir"
+SALIR = "salir"
+
 
 def perfil_usuario() -> str:
     """
@@ -698,7 +716,10 @@ def tabla_revision(revision) -> None:
 
 
 def pantalla_todo_completo(destino, revision):
-    """Solo se llega acá cuando de verdad no falta nada."""
+    """Solo se llega acá cuando de verdad no falta nada.
+
+    Devuelve (acción, revisión). Ver el contrato más arriba.
+    """
     ui.banner()
     ui.centrar(t("REVISIÓN COMPLETA"), C.VERDE + C.B)
     print()
@@ -720,7 +741,7 @@ def pantalla_todo_completo(destino, revision):
         ui.gris(t("   Se comparó el contenido completo de cada archivo, no"))
         ui.gris(t("   solo el tamaño. La copia está sana."))
         ui.pausa(t("Presiona ENTER para volver al menú..."))
-        return "salir"
+        return SALIR, None
 
     ui.gris(t("   Se comprobó que cada archivo esté y pese lo mismo."))
     ui.gris(t("   Se puede además comparar el contenido de cada uno, para"))
@@ -737,7 +758,7 @@ def pantalla_todo_completo(destino, revision):
         return revision_profunda(destino)
     if r == "2":
         return pantalla_revision_desde_cero(destino)
-    return "salir"
+    return SALIR, None
 
 
 def revision_profunda(destino):
@@ -752,12 +773,12 @@ def revision_profunda(destino):
         r = motor.revisar(destino, profundo=True,
                           progreso=mostrar_progreso_revision)
         print("\n")
-        return r
+        return SEGUIR, r
     except KeyboardInterrupt:
         print()
         ui.aviso(t("Cancelado."))
         ui.pausa()
-        return "salir"
+        return SALIR, None
 
 
 def revisar_copia(destino, revision=None) -> None:
@@ -784,17 +805,13 @@ def revisar_copia(destino, revision=None) -> None:
         tabla_revision(revision)
 
         if revision.completa:
-            revision = pantalla_todo_completo(destino, revision)
-            if revision == "salir":
-                return
-            continue
+            accion, revision = pantalla_todo_completo(destino, revision)
+        else:
+            mostrar_por_que_falta(revision)
+            accion, revision = menu_que_hacer(destino, revision)
 
-        mostrar_por_que_falta(revision)
-
-        siguiente = menu_que_hacer(destino, revision)
-        if siguiente == "salir":
+        if accion == SALIR:
             return
-        revision = siguiente
 
 
 def mostrar_por_que_falta(revision) -> None:
@@ -852,7 +869,7 @@ def mostrar_por_que_falta(revision) -> None:
 
 
 def menu_que_hacer(destino, revision):
-    """Devuelve la revisión nueva, None para recalcularla, o 'salir'."""
+    """Devuelve (acción, revisión). Ver el contrato más arriba."""
     print()
     ui.titulo(t("¿Qué querés hacer?"))
     print()
@@ -894,7 +911,7 @@ def menu_que_hacer(destino, revision):
     r = ui.preguntar(t("Número:"),
                      [str(i) for i in range(len(opciones) + 1)])
     if r in (None, "0"):
-        return "salir"
+        return SALIR, None
     clave = opciones[int(r) - 1][0]
 
     if clave == "faltantes":
@@ -902,8 +919,9 @@ def menu_que_hacer(destino, revision):
         print()
         ui.exito(t("%d archivos vuelven a la cola.") % n)
         print()
-        resultado = copiar_mostrando(destino)
-        return None if resultado else "salir"
+        if copiar_mostrando(destino) is None:
+            return SALIR, None
+        return SEGUIR, None          # que la vuelva a calcular
 
     if clave == "cero":
         return pantalla_revision_desde_cero(destino)
@@ -912,16 +930,16 @@ def menu_que_hacer(destino, revision):
         return revision_profunda(destino)
 
     if clave == "otra_vez":
-        return None            # el bucle la vuelve a calcular
+        return SEGUIR, None          # que la vuelva a calcular
 
     if clave == "reporte":
         print()
         print("    " + C.CYAN + os.path.join(destino, "REPORTE.txt") + C.R)
         ui.gris(t("Abrilo con el Bloc de notas."))
         ui.pausa()
-        return revision
+        return SEGUIR, revision
 
-    return "salir"
+    return SALIR, None
 
 
 def continuar_despues() -> str:
@@ -990,7 +1008,10 @@ def copiar_mostrando(destino, plano=None, pausar=True):
 
 
 def pantalla_revision_desde_cero(destino):
-    """Vuelve a recorrer el disco entero y compara con la copia."""
+    """Vuelve a recorrer el disco entero y compara con la copia.
+
+    Devuelve (acción, revisión). Ver el contrato más arriba.
+    """
     ui.banner()
     ui.titulo(t("REVISANDO TODO DESDE CERO"))
     ui.gris(t("Recorriendo el disco de nuevo y comparando con la copia."))
@@ -1012,12 +1033,12 @@ def pantalla_revision_desde_cero(destino):
         print()
         ui.aviso(t(str(e)))
         ui.pausa()
-        return "salir"
+        return SALIR, None
     except KeyboardInterrupt:
         print()
         ui.aviso(t("Cancelado. No se perdió nada."))
         ui.pausa()
-        return "salir"
+        return SALIR, None
 
     print("\n")
     ui.titulo(t("Resultado de la revisión"))
@@ -1042,16 +1063,18 @@ def pantalla_revision_desde_cero(destino):
         print()
         ui.exito(t("No falta nada. La copia está completa."))
         ui.pausa()
-        return r["revision"]
+        return SEGUIR, r["revision"]
 
     print()
     ui.exito(t("Los %d que ya estaban no se tocan: solo se agregan los %d.")
              % (r["ya_bien"], r["para_copiar"]))
     if not ui.si_no(t("¿Los copiamos ahora?")):
-        return "salir"
+        return SALIR, None
 
     print()
-    return None if copiar_mostrando(destino) else "salir"
+    if copiar_mostrando(destino) is None:
+        return SALIR, None
+    return SEGUIR, None
 
 
 # ------------------------------------------------------------------

@@ -22,6 +22,7 @@ import errno
 import hashlib
 import json
 import os
+import pathlib
 import shutil
 import sqlite3
 import time
@@ -36,13 +37,14 @@ __all__ = [
     "revisar", "revisar_desde_cero", "recuperar_faltantes",
     "origenes_guardados", "omitir_categorias", "reintentar_errores",
     "clonar_indice", "indice_vacio", "devolver_omitidos",
+    "abrir_indice_lectura",
     "descartar_destino_vacio",
     "carpetas_ilegibles", "estado_copia", "copias_anteriores",
     "carpetas_personales", "carpeta_conocida", "discos_disponibles",
     "espacio_libre", "humano",
 ]
 
-VERSION = "2.2"
+VERSION = "2.2.1"
 
 NOMBRE_INDICE = "_indice_copia.db"
 SUFIJO_PARCIAL = ".enproceso"     # marca de copia a medias
@@ -460,17 +462,63 @@ def copias_anteriores(carpeta_base: str) -> List[str]:
     return salida
 
 
+def abrir_indice_lectura(carpeta_destino: str) -> Optional[sqlite3.Connection]:
+    """Abre el indice SIN tocarlo. Devuelve None si no se puede.
+
+    abrir_indice() no solo abre: crea la carpeta, activa el modo WAL,
+    agrega columnas que falten y escribe la version del esquema. Eso
+    esta bien cuando se va a copiar, pero convertia el simple hecho de
+    MIRAR la lista de respaldos en una escritura sobre todos ellos, y
+    hacia fallar el listado cuando el pendrive estaba protegido contra
+    escritura o el respaldo vivia en un CD o en una carpeta de red de
+    solo lectura. Leer no deberia escribir.
+    """
+    ruta = os.path.join(carpeta_destino, NOMBRE_INDICE)
+    if not os.path.exists(ruta):
+        return None
+
+    # OJO: el modo "ro" a secas NO alcanza. La base esta en modo WAL, y
+    # para leer una base WAL sqlite necesita crear los archivos -shm y
+    # -wal al lado, asi que "solo lectura" igual escribia en el disco.
+    # Con immutable=1 se le promete que el archivo no va a cambiar y
+    # sqlite lee directo, sin tocar nada.
+    #
+    # Esa promesa solo es cierta si no quedo un -wal de una corrida que
+    # se corto por la mitad: ahi hay datos que solo estan en el WAL y
+    # leer sin el daria numeros viejos. En ese caso se abre normal.
+    hay_wal = os.path.exists(ruta + "-wal")
+    try:
+        base = pathlib.Path(os.path.abspath(ruta)).as_uri()
+        uri = base + ("?mode=ro" if hay_wal else "?mode=ro&immutable=1")
+        con = sqlite3.connect(uri, uri=True)
+        con.execute("SELECT 1 FROM archivos LIMIT 1")
+        return con
+    except (sqlite3.Error, ValueError, OSError):
+        return None
+
+
 def estado_copia(carpeta_destino: str) -> Tuple[Dict[str, int], int]:
-    """(conteo_por_estado, bytes_pendientes)"""
-    con = abrir_indice(carpeta_destino)
+    """(conteo_por_estado, bytes_pendientes). Solo lectura.
+
+    Si la copia no se puede leer devuelve todo en cero: es informacion
+    para mostrar en pantalla, no vale la pena tirar el programa abajo.
+    """
     d = {"pendiente": 0, "copiado": 0, "error": 0, "omitido": 0}
     bytes_pend = 0
-    for estado, n, b in con.execute(
-            "SELECT estado, COUNT(*), SUM(tamano) FROM archivos GROUP BY estado"):
-        d[estado] = n
-        if estado == "pendiente":
-            bytes_pend = b or 0
-    con.close()
+    con = abrir_indice_lectura(carpeta_destino)
+    if con is None:
+        return d, bytes_pend
+    try:
+        for estado, n, b in con.execute(
+                "SELECT estado, COUNT(*), SUM(tamano) FROM archivos "
+                "GROUP BY estado"):
+            d[estado] = n
+            if estado == "pendiente":
+                bytes_pend = b or 0
+    except sqlite3.Error:
+        pass
+    finally:
+        con.close()
     return d, bytes_pend
 
 

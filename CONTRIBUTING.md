@@ -26,7 +26,7 @@ copiarse bien.
 python3 -m unittest discover pruebas -v
 ```
 
-Las 98 pruebas tienen que pasar. Si arreglás un bug, sumá una prueba que falle
+Las 121 pruebas tienen que pasar. Si arreglás un bug, sumá una prueba que falle
 sin tu arreglo: así nadie lo vuelve a romper dentro de un año.
 
 ## El estilo de la casa
@@ -51,6 +51,10 @@ sin tu arreglo: así nadie lo vuelve a romper dentro de un año.
 | `sistema/consola.py` | Colores, preguntas, barras. No sabe nada de copias. |
 | `sistema/interfaz.py` | Las pantallas y el recorrido. Pega las dos cosas. |
 | `sistema/textos.py` | Los idiomas. Solo datos: ni lógica ni pantallas. |
+
+Las pantallas de la revisión devuelven todas `(acción, revisión)`, con las
+constantes `SEGUIR` y `SALIR` de `interfaz.py`. Si agregás una rama nueva ahí,
+respetá ese par: hay una prueba que lo verifica.
 
 Si estás agregando lógica a `interfaz.py` que podría probarse sin una pantalla,
 probablemente va en `motor.py`.

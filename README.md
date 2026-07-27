@@ -182,6 +182,7 @@ Los documentos se copian aunque pesen muy poco: un `.docx` recién creado ocupa
 │   └── python/              Python 3.11 embebido para Windows
 └── pruebas/
     ├── test_motor.py
+    ├── test_interfaz.py
     └── test_textos.py
 ```
 
@@ -197,7 +198,7 @@ Sin dependencias, sin entorno virtual, sin nada que instalar:
 python3 -m unittest discover pruebas -v
 ```
 
-Las 98 pruebas cubren, entre otras cosas, que los originales queden intactos,
+Las 121 pruebas cubren, entre otras cosas, que los originales queden intactos,
 que los nombres repetidos no se pisen, que una copia interrumpida continúe donde
 quedó, que las bases de versiones anteriores se migren, que las carpetas
 ilegibles queden registradas, que el disco lleno corte de inmediato, que el
@@ -205,6 +206,10 @@ control profundo detecte un archivo dañado del mismo peso, que revisar desde
 cero recupere lo que la primera pasada no pudo leer, que Ctrl+C guarde el
 avance sin duplicar nada, y que el programa nunca afirme que no falta nada
 cuando en realidad no puede saberlo.
+
+`test_interfaz.py` prueba las pantallas sin abrir ninguna: reemplaza las tres
+funciones que hablan con el usuario por un guion de teclas y después comprueba
+que el estado haya quedado como corresponde.
 
 ---
 

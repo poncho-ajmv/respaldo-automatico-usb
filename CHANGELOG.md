@@ -2,6 +2,33 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [2.2.1] — 2026-07-26
+
+### Arreglado
+
+- **Listar los respaldos ya no los modifica.** Para mostrar el estado de cada
+  copia se abría su base de datos con la función que además la prepara para
+  escribir: mirar la lista migraba y escribía en todos los respaldos viejos, y
+  fallaba si el pendrive estaba protegido contra escritura o la copia vivía en
+  un CD o una carpeta de red. Ahora se abre en modo inmutable, que no toca ni
+  un byte. (El modo `ro` a secas no alcanzaba: con la base en modo WAL, SQLite
+  igual creaba los archivos `-wal` y `-shm` al lado.)
+
+### Cambiado
+
+- **Las pantallas de la revisión devuelven todas lo mismo.** Antes cada una
+  devolvía un objeto, `None` o la palabra `"salir"` según el caso, y quien las
+  llamaba terminaba comparando un objeto contra un texto. Ahora todas devuelven
+  el par `(acción, revisión)` con las constantes `SEGUIR` y `SALIR`.
+
+### Nuevo
+
+- `pruebas/test_interfaz.py`: 23 pruebas de las pantallas, que hasta ahora no
+  tenían ninguna y eran donde había aparecido casi cada bug. Cubren la pantalla
+  de falta de espacio con sus cuatro salidas, el bucle de la revisión, el
+  parseo de la elección de tipos, el perfil de usuario bajo sudo, y que cancelar
+  no deje una carpeta vacía tirada. **121 pruebas en total.**
+
 ## [2.2] — 2026-07-26
 
 ### Nuevo
@@ -94,6 +121,7 @@ Primera versión publicada. Copia de seguridad portátil en USB con Python
 embebido para Windows, índice SQLite para poder cortar y continuar, agrupación
 de álbumes, y conservación de todos los archivos repetidos.
 
+[2.2.1]: https://github.com/poncho-ajmv/seguridad-documentos/releases/tag/v2.2.1
 [2.2]: https://github.com/poncho-ajmv/seguridad-documentos/releases/tag/v2.2
 [2.1]: https://github.com/poncho-ajmv/seguridad-documentos/releases/tag/v2.1
 [2.0]: https://github.com/poncho-ajmv/seguridad-documentos/releases/tag/v2.0
