@@ -17,7 +17,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        so: [ubuntu-latest, windows-latest, macos-latest]
+        # ubuntu-latest ya no trae Python 3.8.
+        so: [ubuntu-24.04, windows-latest, macos-latest]
         python: ["3.8", "3.12"]
 
     steps:
