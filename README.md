@@ -1,91 +1,87 @@
 # SEGURIDAD DOCUMENTOS
 
-**Respaldo automático en USB de fotos, videos y documentos importantes.**
-Para gente que no sabe de computadoras.
+*[Leer en español](README.es.md)*
 
-![Licencia](https://img.shields.io/badge/licencia-GPL--2.0-blue)
+**Automatic USB backup of photos, videos and important documents.**
+For people who don't know about computers.
+
+![License](https://img.shields.io/badge/license-GPL--2.0-blue)
 ![Python](https://img.shields.io/badge/python-3.7%2B-green)
-![Plataformas](https://img.shields.io/badge/Windows%20%7C%20macOS%20%7C%20Linux-lightgrey)
-![Sin dependencias](https://img.shields.io/badge/dependencias-ninguna-brightgreen)
+![Platforms](https://img.shields.io/badge/Windows%20%7C%20macOS%20%7C%20Linux-lightgrey)
+![No dependencies](https://img.shields.io/badge/dependencies-none-brightgreen)
 
-> **In English:** Automatic USB backup of photos, videos and important
-> documents, for non-technical people. Copy this
-> folder to a flash drive, plug it into any computer, and double-click one file.
-> It finds every photo, video, document, spreadsheet, presentation and audio file
-> on the machine and copies them into a single organized folder. It never
-> deletes, moves or modifies the originals — there is no delete call anywhere in
-> the codebase, and a test enforces that. A bundled Windows Python means nothing
-> has to be installed. **The interface is available in Spanish and English** — it
-> picks up the system language and can be switched from the Settings menu. The
-> documentation, the launchers and the code itself are in Spanish.
+> **The interface is available in Spanish and English.** It picks up the system
+> language and can be switched from the Settings menu. The launchers, the other
+> documents and the code itself are in Spanish.
 
 ---
 
-## Qué hace
+## What it does
 
-Busca en la computadora **75 tipos de archivo** y hace una **copia** en la
-carpeta que elijas: en la misma USB, en el Escritorio o en otro disco.
+It searches the computer for **75 file types** and makes a **copy** in the
+folder you choose: on the same USB drive, on the Desktop or on another disk.
 
-| Categoría | Ejemplos |
+| Category | Examples |
 |---|---|
-| Fotos | jpg · png · heic · raw · psd · svg |
+| Photos | jpg · png · heic · raw · psd · svg |
 | Videos | mp4 · mov · mkv · avi · webm |
-| Documentos | doc · docx · pdf · txt · rtf · odt |
-| Presentaciones | ppt · pptx · odp · key |
-| Hojas de cálculo | xls · xlsx · csv · ods · numbers |
+| Documents | doc · docx · pdf · txt · rtf · odt |
+| Presentations | ppt · pptx · odp · key |
+| Spreadsheets | xls · xlsx · csv · ods · numbers |
 | Audio | mp3 · wav · m4a · flac |
-| Comprimidos | zip · rar · 7z |
+| Archives | zip · rar · 7z |
 
-### La promesa
+### The promise
 
-> **NUNCA borra, mueve ni modifica los archivos originales.**
+> **It NEVER deletes, moves or modifies the original files.**
 
-No es una intención: en `motor.py` no existe ninguna llamada que borre o mueva
-archivos del origen, y hay una prueba automática que revisa el código fuente y
-falla si alguien llegara a agregarla.
+This is not just an intention: `motor.py` contains no call that deletes or moves
+source files, and an automated test checks the source code and fails if anyone
+ever adds one.
 
 ---
 
-## Cómo se usa
+## How to use it
 
-1. Copiá esta carpeta entera a un pendrive.
-2. Enchufá el pendrive en la computadora que querés respaldar.
-3. Doble clic:
+1. Copy this whole folder to a flash drive.
+2. Plug the drive into the computer you want to back up.
+3. Double-click:
 
-| Sistema | Archivo |
+| System | File |
 |---|---|
 | Windows | `COMENZAR_WINDOWS.bat` |
-| macOS | `COMENZAR_MAC.command` *(si no abre: clic derecho › Abrir › Abrir)* |
+| macOS | `COMENZAR_MAC.command` *(if it doesn't open: right-click › Open › Open)* |
 | Linux | `./COMENZAR_LINUX.sh` |
 
-4. Elegí la opción **[1] COPIAR TODO** y seguí las preguntas.
+4. Choose option **[1]** (copy everything) and follow the questions.
 
-**En Windows no hace falta instalar nada**: la carpeta `sistema/python` trae un
-Python 3.11 que corre desde la propia USB. Mac y Linux ya vienen con Python.
+**On Windows there is nothing to install**: the `sistema/python` folder includes
+a Python 3.11 that runs from the USB drive itself. Mac and Linux already come
+with Python.
 
-### El menú
+### The menu
 
 | | |
 |---|---|
-| **[1]** | **Copiar todo** — revisa todos los discos. Nada queda afuera. |
-| **[2]** | Copia rápida — solo las carpetas personales: Escritorio, Documentos, Descargas, Imágenes, Videos, Música, Escaneos, OneDrive, Dropbox y Google Drive. Reconoce los nombres en varios idiomas. |
-| **[3]** | Elegir una carpeta a mano |
-| **[4]** | Solo revisar — cuenta y pesa todo sin copiar nada |
-| **[5]** | Continuar una copia que quedó a medias |
-| **[6]** | **Revisar que no falte nada** — el control final sobre una copia ya hecha |
-| **[7]** | Ayuda |
-| **[8]** | **Configuración** — idioma de la interfaz |
-| **[0]** | Salir |
+| **[1]** | **Copy everything** — checks every disk. Nothing is left out. |
+| **[2]** | Quick copy — personal folders only: Desktop, Documents, Downloads, Pictures, Videos, Music, Scans, OneDrive, Dropbox and Google Drive. It recognizes the names in several languages. |
+| **[3]** | Choose a folder by hand |
+| **[4]** | Check only — counts and measures everything without copying |
+| **[5]** | Continue a copy that was left halfway |
+| **[6]** | **Check that nothing is missing** — the final control over a finished copy |
+| **[7]** | Help |
+| **[8]** | **Settings** — interface language |
+| **[0]** | Exit |
 
-### Cómo queda organizado
+### How the copy is organized
 
 ```
 SEGURIDAD/Respaldo_26-07-2026_14h30/
 ├── Fotos/
-│   ├── Vacaciones Cancun 2019/     ← las carpetas con 10 archivos
-│   ├── Boda de Marta/                 o más se copian enteras
-│   ├── navidad.jpg                 ← las sueltas van todas juntas
-│   ├── navidad_2.jpg               ← nombre repetido: se guardan las dos
+│   ├── Vacaciones Cancun 2019/     ← folders with 10 or more
+│   ├── Boda de Marta/                 files are copied whole
+│   ├── navidad.jpg                 ← loose files go together
+│   ├── navidad_2.jpg               ← repeated name: both are kept
 │   └── navidad_3.jpg
 ├── Videos/
 ├── Documentos/
@@ -93,163 +89,165 @@ SEGURIDAD/Respaldo_26-07-2026_14h30/
 ├── Hojas_de_calculo/
 ├── Audio/
 ├── Comprimidos/
-└── REPORTE.txt                     ← detalle de todo lo que pasó
+└── REPORTE.txt                     ← details of everything that happened
 ```
 
-También podés elegir que conserve las carpetas originales de la PC.
+You can also choose to keep the computer's original folders.
 
 ---
 
-## Cómo está pensado
+## How it is designed
 
-**Nunca descarta nada por estar repetido.** Si aparecen cinco archivos llamados
-`navidad.jpg`, se guardan los cinco: `navidad.jpg`, `navidad_2.jpg`,
-`navidad_3.jpg`… Preferimos que sobre una copia repetida a que falte una foto de
-la familia.
+**It never discards anything for being repeated.** If five files called
+`navidad.jpg` show up, all five are kept: `navidad.jpg`, `navidad_2.jpg`,
+`navidad_3.jpg`… We would rather have one copy too many than one family photo
+missing.
 
-**Se puede cortar y continuar.** El avance se guarda en una base SQLite dentro de
-la copia. Si se corta la luz o cerrás la ventana, la opción [5] sigue desde donde
-quedó.
+**You can stop and continue.** Progress is saved in a SQLite database inside the
+copy. If the power goes out or you close the window, option [5] picks up where
+it left off.
 
-**No deja archivos rotos disfrazados de buenos.** Cada archivo se copia con
-terminación `.enproceso` y recién al terminar se renombra. Si el corte pasa justo
-en la mitad, ese pedazo se borra solo en la próxima vuelta y el archivo se copia
-entero.
+**It leaves no broken files disguised as good ones.** Each file is copied with
+the `.enproceso` extension and renamed only when it is finished. If the
+interruption happens right in the middle, that piece is deleted on the next run
+and the file is copied whole.
 
-**No se saltea nada en silencio.** Si el sistema no lo deja leer una carpeta
-—típico en macOS sin Acceso Total al Disco—, el programa la registra y te avisa
-en pantalla y en el `REPORTE.txt` exactamente cuáles no pudo leer. Una copia
-incompleta que se cree completa es peor que no tener copia.
+**It skips nothing silently.** If the system won't let it read a folder —typical
+on macOS without Full Disk Access—, the program records it and tells you exactly
+which ones it could not read, on screen and in `REPORTE.txt`. An incomplete copy
+that is believed complete is worse than no copy at all.
 
-**Si el disco se llena, frena.** Avisa antes de arrancar si no entra y ofrece
-**guardar en otro lugar**, que es la salida recomendada: se elige otro disco y la
-copia sigue, sin volver a revisar la computadora — el índice de lo ya encontrado
-se lleva solo al destino nuevo. Si aun así se llena en el medio, corta de
-inmediato en vez de generar un error por cada archivo que falta.
+**If the disk fills up, it stops.** It warns you before starting if everything
+won't fit and offers to **save somewhere else**, which is the recommended way
+out: you choose another disk and the copy goes on without scanning the computer
+again, because the index of what was already found moves to the new destination
+by itself. If it still fills up halfway, it stops immediately instead of
+producing one error per missing file.
 
-**Verifica al final, y cierra el círculo.** Al terminar recorre archivo por
-archivo y muestra una tabla comparando lo que hay en el disco con lo que hay en
-la copia, categoría por categoría. Si falta algo ofrece tres caminos: copiar de
-nuevo solo lo que falta (instantáneo), revisar todo desde cero, o comparar el
-contenido byte a byte.
+**It verifies at the end and closes the loop.** When it finishes it goes through
+every file and shows a table comparing what is on the disk with what is in the
+copy, category by category. If something is missing it offers three options: copy
+only what is missing (instant), check everything from scratch, or compare the
+content byte by byte.
 
-Revisar desde cero vuelve a recorrer el disco y encuentra lo que las otras no
-pueden ver: **los archivos que la primera vez no se pudieron leer**. El caso
-típico es cerrar el programa, volver a abrirlo como administrador —o darle
-Acceso Total al Disco en macOS— y recuperar esas carpetas. Lo que ya está bien
-copiado no se toca.
+Checking from scratch scans the disk again and finds what the others cannot see:
+**the files that could not be read the first time**. The typical case is closing
+the program, opening it again as administrator —or giving it Full Disk Access on
+macOS— and recovering those folders. Whatever is already copied correctly is not
+touched.
 
-**Habla dos idiomas.** Arranca en el idioma de la computadora y se cambia desde
-`[8] Configuración`. Agregar un tercero es traducir un diccionario en
-`sistema/textos.py` y sumar una línea: no hay que tocar ninguna pantalla. Una
-excepción deliberada: las preguntas de sí o no muestran **siempre `[y/n]`**, en
-cualquier idioma.
+**It speaks two languages.** It starts in the computer's language and you can
+change it from `[8]` Settings. Adding a third one means translating a dictionary
+in `sistema/textos.py` and adding one line: no screen has to be touched. One
+deliberate exception: yes-or-no questions **always show `[y/n]`**, in any
+language.
 
-**La huella digital sale gratis.** Mientras copia, el programa calcula el hash
-de cada archivo con los bytes que ya está leyendo de todos modos. Guardado en el
-índice, permite comprobar después que la copia no se corrompió **leyendo solo la
-copia**, sin volver a leer el disco original: la mitad del trabajo, y detecta
-daño real, no solo archivos ausentes.
+**The fingerprint comes for free.** While copying, the program computes each
+file's hash from the bytes it is already reading anyway. Stored in the index, it
+lets you check later that the copy was not corrupted by **reading only the
+copy**, without reading the original disk again: half the work, and it detects
+real damage, not just missing files.
 
-### Qué queda afuera
+### What is left out
 
-- Carpetas del sistema: Windows, Archivos de programa, temporales, cachés.
-- **Fotos y videos de menos de 20 KB** — son íconos y miniaturas.
-- Archivos vacíos.
+- System folders: Windows, Program Files, temporary files, caches.
+- **Photos and videos under 20 KB** — they are icons and thumbnails.
+- Empty files.
 
-Los documentos se copian aunque pesen muy poco: un `.docx` recién creado ocupa
-12 KB y un `.csv` con datos importantes puede ocupar 300 bytes.
+Documents are copied even if they are tiny: a newly created `.docx` takes 12 KB
+and a `.csv` with important data can take 300 bytes.
 
 ---
 
-## Estructura
+## Structure
 
 ```
 .
-├── COMENZAR_WINDOWS.bat     lanzadores
+├── COMENZAR_WINDOWS.bat     launchers
 ├── COMENZAR_MAC.command
 ├── COMENZAR_LINUX.sh
-├── LEEME_PRIMERO.txt        instrucciones para quien recibe la USB
-├── README.md                esta página
+├── LEEME_PRIMERO.txt        instructions for whoever receives the USB drive
+├── README.md                this page
+├── README.es.md             this page in Spanish
 ├── LICENSE                  GPL-2.0
-├── .gitignore               ignora los respaldos y el índice
-├── .gitattributes           fuerza CRLF en el .bat
-├── .github/workflows/       las pruebas en Windows, Mac y Linux
-├── CONTRIBUTING.md          cómo colaborar, y la regla de oro
+├── .gitignore               ignores the backups and the index
+├── .gitattributes           forces CRLF in the .bat
+├── .github/workflows/       the tests on Windows, Mac and Linux
+├── CONTRIBUTING.md          how to contribute, and the golden rule
 ├── CHANGELOG.md
 ├── sistema/
-│   ├── motor.py             escanear, copiar, revisar, reportar
-│   ├── consola.py           colores, preguntas, barras de progreso
-│   ├── interfaz.py          las pantallas y el recorrido
-│   ├── textos.py            los idiomas
-│   └── python/              Python 3.11 embebido para Windows
+│   ├── motor.py             scan, copy, check, report
+│   ├── consola.py           colors, questions, progress bars
+│   ├── interfaz.py          the screens and the flow
+│   ├── textos.py            the languages
+│   └── python/              embedded Python 3.11 for Windows
 └── pruebas/
     ├── test_motor.py
     ├── test_interfaz.py
     └── test_textos.py
 ```
 
-`motor.py` no importa nada de la interfaz: se puede usar como biblioteca.
+`motor.py` imports nothing from the interface: it can be used as a library.
 
 ---
 
-## Desarrollo
+## Development
 
-Sin dependencias, sin entorno virtual, sin nada que instalar:
+No dependencies, no virtual environment, nothing to install:
 
 ```bash
 python3 -m unittest discover pruebas -v
 ```
 
-Las 139 pruebas cubren, entre otras cosas, que los originales queden intactos,
-que los nombres repetidos no se pisen, que una copia interrumpida continúe donde
-quedó, que las bases de versiones anteriores se migren, que las carpetas
-ilegibles queden registradas, que el disco lleno corte de inmediato, que el
-control profundo detecte un archivo dañado del mismo peso, que revisar desde
-cero recupere lo que la primera pasada no pudo leer, que Ctrl+C guarde el
-avance sin duplicar nada, y que el programa nunca afirme que no falta nada
-cuando en realidad no puede saberlo.
+The 139 tests cover, among other things, that the originals stay intact, that
+repeated names don't overwrite each other, that an interrupted copy continues
+where it left off, that databases from earlier versions are migrated, that
+unreadable folders are recorded, that a full disk stops the copy immediately,
+that the deep check detects a damaged file of the same size, that checking from
+scratch recovers what the first pass could not read, that Ctrl+C saves the
+progress without duplicating anything, and that the program never claims nothing
+is missing when it cannot actually know.
 
-Hay un grupo aparte para lo que **solo se rompe en Windows**, que es la máquina
-que el autor no tiene: que un respaldo con archivos llamados `写真.jpg` se copie
-entero con la consola en `cp850`, que una copia guardada en una carpeta de red
-se pueda leer, que un archivo abierto en Word no se reporte como falta de
-permiso, y que una ruta de más de 260 caracteres no se reporte como un archivo
-que desapareció.
+There is a separate group for what **only breaks on Windows**, which is the
+machine the author does not have: that a backup with files called `写真.jpg` is
+copied whole with the console in `cp850`, that a copy saved in a network folder
+can be read, that a file open in Word is not reported as a permission problem,
+and that a path longer than 260 characters is not reported as a file that
+disappeared.
 
-`test_interfaz.py` prueba las pantallas sin abrir ninguna: reemplaza las tres
-funciones que hablan con el usuario por un guion de teclas y después comprueba
-que el estado haya quedado como corresponde. Escribe en `cp850` —la página de
-códigos de una consola de Windows en castellano— así que un carácter que
-Windows no sepa escribir falla también en Mac y en Linux.
-
----
-
-## Licencia
-
-Publicado bajo la **GNU General Public License v2.0** — la misma que el kernel de
-Linux. Ver [`LICENSE`](LICENSE).
-
-Podés usarlo, copiarlo y modificarlo libremente. Si lo distribuís, modificado o
-no, tenés que hacerlo bajo esta misma licencia y entregar el código fuente. Nadie
-puede tomar este trabajo, cerrarlo y venderlo como software propietario.
-
-### Sobre el Python incluido
-
-La carpeta `sistema/python` contiene **CPython 3.11 para Windows x64**, obra de
-la Python Software Foundation, bajo la **PSF License** — su texto viaja en
-`sistema/python/LICENSE.txt`. No es código de este proyecto y su licencia es
-independiente de la GPL que cubre el resto.
-
-Se le quitaron `pip`, `setuptools` y los módulos que el programa no usa
-(`tkinter`, `idlelib`, `venv`, `test`, `distutils`, `lib2to3`): el programa
-funciona **solo con la librería estándar**, y así el paquete no arrastra
-licencias de terceros ni los ejecutables de `pip` que hacen saltar a algunos
-antivirus. Quedan 547 archivos y 30 MB.
-
-Va incluido a propósito: la gracia del programa es funcionar en la computadora de
-cualquiera, sin instalar nada y sin conexión a internet.
+`test_interfaz.py` tests the screens without opening any: it replaces the three
+functions that talk to the user with a script of keystrokes and then checks that
+the state ended up as it should. It writes in `cp850` —the code page of a Windows
+console in Spanish—, so a character that Windows cannot write also fails on Mac
+and Linux.
 
 ---
 
-Hecho por **poncho_ajmv**.
+## License
+
+Published under the **GNU General Public License v2.0**, the same one as the
+Linux kernel. See [`LICENSE`](LICENSE).
+
+You can use it, copy it and modify it freely. If you distribute it, modified or
+not, you must do so under this same license and provide the source code. Nobody
+can take this work, close it and sell it as proprietary software.
+
+### About the bundled Python
+
+The `sistema/python` folder contains **CPython 3.11 for Windows x64**, a work of
+the Python Software Foundation, under the **PSF License**; its text is in
+`sistema/python/LICENSE.txt`. It is not code from this project and its license is
+independent of the GPL that covers the rest.
+
+`pip`, `setuptools` and the modules the program does not use (`tkinter`,
+`idlelib`, `venv`, `test`, `distutils`, `lib2to3`) were removed: the program runs
+**on the standard library alone**, so the package carries no third-party licenses
+and none of the `pip` executables that set off some antivirus programs. That
+leaves 547 files and 30 MB.
+
+It is included on purpose: the whole point of the program is to work on anyone's
+computer, with nothing to install and no internet connection.
+
+---
+
+Made by **poncho_ajmv**.
